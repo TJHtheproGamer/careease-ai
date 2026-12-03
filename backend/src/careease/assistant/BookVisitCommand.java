@@ -20,7 +20,7 @@ public class BookVisitCommand extends VoiceCommand {
             "我来一步一步帮您预约看医生。",
             "மருத்துவர் சந்திப்பை படிப்படியாக முன்பதிவு செய்ய உதவுகிறேன்."};
 
-    private static final String UNWELL = "unwell|not feeling well|not feel well|don'?t feel well|feel sick|i'?m sick|i am sick"
+    private static final String UNWELL = "unwell|not feeling well|not feel well|not well|feel(ing)? (bad|terrible|awful|ill)|don'?t feel well|feel sick|i'?m sick|i am sick"
             + "|tak sihat|tidak sihat|kurang sihat|sakit|不舒服|难受|生病|உடம்பு சரியில்லை|உடல்நலம் சரியில்லை";
 
     @Override

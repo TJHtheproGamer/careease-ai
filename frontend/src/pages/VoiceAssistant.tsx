@@ -91,7 +91,8 @@ export default function VoiceAssistant() {
         return
       }
       speak(r.reply, replyLang)
-      if (r.intent === 'OPEN_PAGE' && r.navigate) setTimeout(() => navigate(r.navigate!), 1200)
+      // Ease takes the person straight to the page the answer is about (a word, a screen, their medicines)
+      if (r.navigate && r.navigate !== '/medibridge/assistant') setTimeout(() => navigate(r.navigate!), 1200)
     } catch (e) {
       const msg = e instanceof ApiError && e.status !== 0 ? e.message : u.serverDown
       add({ who: 'ease', text: msg })

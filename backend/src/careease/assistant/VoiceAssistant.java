@@ -16,6 +16,7 @@ import careease.rx.Patterns;
 public class VoiceAssistant {
     private final VoiceCommand[] commands = {
             new EmergencyCommand(),   // before HelpCommand: "help me" is a call for help
+            new TermCommand(),        // "what is a painkiller?" before BookVisit ("ubat tahan sakit" is not "I am sick")
             new HelpCommand(),
             new MarkTakenCommand(),
             new AccessibilityCommand(),
@@ -33,10 +34,11 @@ public class VoiceAssistant {
             "\\bap+oi?nt?ment|\\bappoin?ment", "\\bdoc?t[eo]r\\b|\\bdocter|\\bdoctr", "\\bemerg[ae]n[cs]y|\\bemergancy",
             "\\bpers?cri?ption|\\bprescripton|\\bprescibtion", "\\bp+il+s\\b", "\\btablit|\\btablet+s?\\b",
             "\\bpre?ssure\\b|\\bpresure", "\\bi tok\\b|\\bi tuk\\b", "\\bi've took\\b",
+            "\\bfel+ing\\b|\\bfeelin\\b", "\\bpain ?kil+[ea]r", "\\bi m\\b",
     };
     private static final String[] MEANT = {
             "medicine", "reminder", "appointment", "doctor", "emergency", "prescription", "pills", "tablet", "pressure",
-            "i took", "i took",
+            "i took", "i took", "feeling", "painkiller", "i'm",
     };
 
     /** What to say back when a sentence is still unclear: one simple question with three choices. */

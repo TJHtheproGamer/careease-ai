@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { PreferencesProvider } from './context/Preferences'
 import { SystemStatusProvider } from './lib/SystemStatus'
 import { AppShell } from './components/AppShell'
@@ -14,7 +14,7 @@ import {
 } from './pages/ModuleHubs'
 const PrescriptionScanner = lazy(() => import('./pages/PrescriptionScanner'))
 const VoiceAssistant = lazy(() => import('./pages/VoiceAssistant'))
-const MediTranslate = lazy(() => import('./pages/MediTranslate'))
+const TermSimplifier = lazy(() => import('./pages/TermSimplifier'))
 const RehabVision = lazy(() => import('./pages/RehabVision'))
 const MindGarden = lazy(() => import('./pages/mindgarden/MindGardenApp'))
 const BookAppointment = lazy(() => import('./pages/BookAppointment'))
@@ -54,7 +54,8 @@ export default function App() {
               <Route path="/medibridge/family" element={<Caregiver />} />
               <Route path="/medibridge/appointments" element={<MyAppointments />} />
               <Route path="/emergency" element={<EmergencyMode />} />
-              <Route path="/translate" element={<MediTranslate />} />
+              <Route path="/terms" element={<TermSimplifier />} />
+              <Route path="/translate" element={<Navigate to="/terms" replace />} />
               <Route path="/mind-motion" element={<MindMotionHub />} />
               <Route path="/mind-motion/rehab" element={<RehabVision />} />
               <Route path="/mind-motion/garden/*" element={<MindGarden />} />

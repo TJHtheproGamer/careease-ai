@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import clsx from 'clsx'
-import { Accessibility, ChevronRight, CloudOff, House, Languages, LogOut, Pill, Siren, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
+import { Accessibility, ChevronRight, CloudOff, House, BookOpenText, LogOut, Pill, Siren, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { clearAllDrafts } from '../lib/useDraft'
 import { AUTH_TEXT } from '../i18n/auth'
@@ -18,7 +18,7 @@ import type { StringKey } from '../i18n/strings'
 const NAV: { to: string; key: StringKey; icon: typeof House }[] = [
   { to: '/dashboard', key: 'navHome', icon: House },
   { to: '/medibridge', key: 'navMediBridge', icon: Pill },
-  { to: '/translate', key: 'navTranslate', icon: Languages },
+  { to: '/terms', key: 'mtTerms', icon: BookOpenText },
   { to: '/mind-motion', key: 'navMindMotion', icon: Sprout },
   { to: '/profile', key: 'navProfile', icon: UserRound },
 ]
@@ -148,9 +148,6 @@ export function AppShell() {
           >
             <Accessibility className="size-5 text-accent" aria-hidden /> {t('navAccessibility')}
           </NavLink>
-          <p className="mt-2 px-2 text-xs leading-relaxed text-muted">
-            {t('disclaimer')}
-          </p>
         </div>
         {status?.username && (
           <div className="mt-3 flex items-center gap-2 px-2">

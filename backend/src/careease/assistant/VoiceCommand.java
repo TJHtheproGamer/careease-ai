@@ -9,7 +9,8 @@ import careease.rx.Patterns;
  * (English, Malay, Chinese, Tamil) and carries out the request using the Java system.
  *
  * Inheritance hierarchy: VoiceCommand <- MarkTakenCommand, ExplainPrescriptionCommand, AppointmentCommand,
- *                        BookVisitCommand, EmergencyCommand, ShowRemindersCommand, AccessibilityCommand, OpenPageCommand, HelpCommand
+ *                        BookVisitCommand, EmergencyCommand, ShowRemindersCommand, AccessibilityCommand, OpenPageCommand, HelpCommand,
+ *                        MedicineInfoCommand, TermCommand
  */
 public abstract class VoiceCommand {
 

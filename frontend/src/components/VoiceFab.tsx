@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import clsx from 'clsx'
-import { ArrowRight, MessageCircle, Mic, Square, X } from 'lucide-react'
+import { ArrowRight, MessageCircle, Mic, Send, Square, X } from 'lucide-react'
 import { api, ApiError, type Lang } from '../lib/api'
 import { listen } from '../lib/recognition'
 import { speak as speakRaw, stopSpeaking } from '../lib/speech'
@@ -10,11 +10,11 @@ import { usePreferences } from '../context/Preferences'
 import { UX_TEXT } from '../i18n/ux'
 import { EaseAvatar } from './ui'
 
-const TEXT: Record<Lang, { button: string; listening: string; tapAgain: string; again: string; open: string; fullChat: string; close: string; thinking: string }> = {
-  en: { button: 'Talk to Ease', listening: 'I am listening. Take your time…', tapAgain: 'Tap the microphone and speak.', again: 'Speak again', open: 'Open it', fullChat: 'Open full chat', close: 'Close', thinking: 'Thinking…' },
-  ms: { button: 'Cakap dengan Ease', listening: 'Saya sedang mendengar. Ambil masa anda…', tapAgain: 'Tekan mikrofon dan bercakap.', again: 'Cakap lagi', open: 'Buka', fullChat: 'Buka sembang penuh', close: 'Tutup', thinking: 'Sedang berfikir…' },
-  zh: { button: '和 Ease 说话', listening: '我在听，请慢慢说…', tapAgain: '点麦克风，然后说话。', again: '再说一次', open: '打开', fullChat: '打开完整对话', close: '关闭', thinking: '正在思考…' },
-  ta: { button: 'Ease உடன் பேசுங்கள்', listening: 'நான் கேட்கிறேன். நிதானமாகப் பேசுங்கள்…', tapAgain: 'மைக்கைத் தட்டிப் பேசுங்கள்.', again: 'மீண்டும் பேசு', open: 'திற', fullChat: 'முழு உரையாடலைத் திற', close: 'மூடு', thinking: 'யோசிக்கிறேன்…' },
+const TEXT: Record<Lang, { button: string; listening: string; tapAgain: string; again: string; open: string; fullChat: string; close: string; thinking: string; typeHere: string; send: string }> = {
+  en: { button: 'Talk to Ease', listening: 'I am listening. Take your time…', tapAgain: 'Tap the microphone and speak.', again: 'Speak again', open: 'Open it', fullChat: 'Open full chat', close: 'Close', thinking: 'Thinking…', typeHere: 'Or type here, e.g. what is a painkiller', send: 'Send' },
+  ms: { button: 'Cakap dengan Ease', listening: 'Saya sedang mendengar. Ambil masa anda…', tapAgain: 'Tekan mikrofon dan bercakap.', again: 'Cakap lagi', open: 'Buka', fullChat: 'Buka sembang penuh', close: 'Tutup', thinking: 'Sedang berfikir…', typeHere: 'Atau taip di sini, cth. apa itu demam', send: 'Hantar' },
+  zh: { button: '和 Ease 说话', listening: '我在听，请慢慢说…', tapAgain: '点麦克风，然后说话。', again: '再说一次', open: '打开', fullChat: '打开完整对话', close: '关闭', thinking: '正在思考…', typeHere: '或在这里输入，例如：什么是止痛药', send: '发送' },
+  ta: { button: 'Ease உடன் பேசுங்கள்', listening: 'நான் கேட்கிறேன். நிதானமாகப் பேசுங்கள்…', tapAgain: 'மைக்கைத் தட்டிப் பேசுங்கள்.', again: 'மீண்டும் பேசு', open: 'திற', fullChat: 'முழு உரையாடலைத் திற', close: 'மூடு', thinking: 'யோசிக்கிறேன்…', typeHere: 'அல்லது இங்கே தட்டச்சு செய்யுங்கள்', send: 'அனுப்பு' },
 }
 
 /**
@@ -33,10 +33,16 @@ export function VoiceFab() {
   const [heard, setHeard] = useState('')
   const [reply, setReply] = useState<{ text: string; go?: string | null } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [typed, setTyped] = useState('')
   const stopRef = useRef<() => void>(() => {})
+  // true while Ease itself is moving to a page: the pop-up stays open so the answer can still be read
+  const easeMoving = useRef(false)
 
   // close the pop-up when the page changes, and stop the microphone when it closes
-  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    if (easeMoving.current) { easeMoving.current = false; return }
+    setOpen(false)
+  }, [pathname])
   useEffect(() => { if (!open) { stopRef.current(); setListening(false) } }, [open])
   useEffect(() => () => stopRef.current(), [])
 
@@ -66,6 +72,14 @@ export function VoiceFab() {
         return
       }
       speak(r.reply, replyLang)
+      // take the person straight to the page the answer is about, keeping the answer on screen
+      if (r.navigate) {
+        const target = r.navigate
+        setTimeout(() => {
+          easeMoving.current = target.split('?')[0] !== window.location.pathname
+          navigate(target)
+        }, 1200)
+      }
     } catch (e) {
       const msg = e instanceof ApiError && e.status !== 0 ? e.message : u.serverDown
       setReply({ text: msg })
@@ -131,7 +145,7 @@ export function VoiceFab() {
               {reply && (
                 <div className="rounded-2xl rounded-bl-md bg-surface-2 px-4 py-3">
                   <p className="text-lg leading-relaxed">{reply.text}</p>
-                  {reply.go && (
+                  {reply.go && reply.go.split('?')[0] !== pathname && (
                     <button type="button" onClick={() => go(reply.go!)}
                       className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 font-bold text-white">
                       {x.open} <ArrowRight className="size-4" aria-hidden />
@@ -142,6 +156,21 @@ export function VoiceFab() {
               {notice && <p className="text-sm font-semibold text-danger" role="alert">{notice}</p>}
               {!listening && !busy && !reply && !notice && !heard && <p className="text-muted">{x.tapAgain}</p>}
             </div>
+
+            {/* typing works too: for quiet places, or browsers without speech recognition */}
+            <form className="mt-3 flex gap-2" onSubmit={(e) => {
+              e.preventDefault()
+              const q = typed.trim()
+              if (!q || busy) return
+              stopRef.current(); setNotice(null); setReply(null); setHeard(q); setTyped(''); ask(q)
+            }}>
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={x.typeHere} aria-label={x.typeHere} maxLength={300}
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
+              <button type="submit" disabled={!typed.trim() || busy} aria-label={x.send}
+                className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand text-white disabled:opacity-50">
+                <Send className="size-5" aria-hidden />
+              </button>
+            </form>
 
             <div className="mt-4 flex items-center gap-3">
               <button type="button" onClick={toggleMic} disabled={busy}

@@ -23,6 +23,7 @@ const HEALTH_TEXT = {
 } as const
 
 const CHANGE_NAME = { en: 'Change name', ms: 'Tukar nama', zh: '改名字', ta: 'பெயரை மாற்று' } as const
+const SETTINGS = { en: 'Settings', ms: 'Tetapan', zh: '设置', ta: 'அமைப்புகள்' } as const
 
 export default function Profile() {
   const { prefs, update, t } = usePreferences()
@@ -96,9 +97,9 @@ export default function Profile() {
 
   return (
     <>
-      <PageHeader icon={<UserRound className="size-6" />} title={u.profileTitle} subtitle={u.profileIntro} />
+      <PageHeader icon={<UserRound className="size-6" />} title={u.profileTitle} />
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-3 sm:gap-5 lg:grid-cols-2">
         {/* about you */}
         <Section icon={<UserRound className="size-5" />} tone="tone-teal" title={u.aboutYou} delay={0}>
           {editing ? (
@@ -134,23 +135,6 @@ export default function Profile() {
             <div className="mt-4 flex justify-end border-t border-line/70 pt-3">
               <SignOutButton className="text-sm" />
             </div>
-          )}
-        </Section>
-
-        {/* medicines */}
-        <Section icon={<Pill className="size-5" />} tone="tone-mint" title={u.medsTitle} link={{ to: '/medibridge/reminders', label: u.manage }} delay={0.05}>
-          {!meds.data ? <Skeleton className="h-20" /> : meds.data.length === 0 ? (
-            <EmptyState icon={<Pill className="size-6" />} title={u.noMeds} />
-          ) : (
-            <ul className="divide-y divide-line">
-              {meds.data.map((m) => (
-                <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-                  <span className="font-bold">{m.name}</span>
-                  {m.dosage && <span className="text-sm text-muted">{m.dosage}</span>}
-                  <span className="ml-auto text-sm font-semibold text-muted">{m.reminders.map((r) => formatTime(r.time)).join(' · ')}</span>
-                </li>
-              ))}
-            </ul>
           )}
         </Section>
 
@@ -202,6 +186,23 @@ export default function Profile() {
           )}
         </Section>
 
+        {/* medicines */}
+        <Section icon={<Pill className="size-5" />} tone="tone-mint" title={u.medsTitle} link={{ to: '/medibridge/reminders', label: u.manage }} delay={0.05}>
+          {!meds.data ? <Skeleton className="h-20" /> : meds.data.length === 0 ? (
+            <EmptyState icon={<Pill className="size-6" />} title={u.noMeds} />
+          ) : (
+            <ul className="divide-y divide-line">
+              {meds.data.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                  <span className="font-bold">{m.name}</span>
+                  {m.dosage && <span className="text-sm text-muted">{m.dosage}</span>}
+                  <span className="ml-auto text-sm font-semibold text-muted">{m.reminders.map((r) => formatTime(r.time)).join(' · ')}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
         {/* family */}
         <Section icon={<Users className="size-5" />} tone="tone-rose" title={u.familyTitle} link={{ to: '/medibridge/family', label: u.manage }} delay={0.15}>
           {!family.data ? <Skeleton className="h-16" /> : family.data.caregivers.length === 0 ? (
@@ -219,21 +220,13 @@ export default function Profile() {
           )}
         </Section>
 
-        {/* privacy */}
-        <Section icon={<ShieldCheck className="size-5" />} tone="tone-navy" title={u.privacyTitle} delay={0.2}>
-          <TrustBadge long />
-          <div className="mt-3 border-t border-line pt-2">
-            <Toggle icon={<Sparkles className="size-5" />} label={u.aiHelp} description={u.aiHelpDesc} checked={prefs.aiAllowed} onChange={setAi} />
-            {prefs.aiAllowed && status && !status.aiKeySet && <p className="px-3 text-xs text-muted">{t('aiOffTitle')}</p>}
-          </div>
-          <h3 className="mt-3 text-sm font-extrabold">{u.storedTitle}</h3>
-          <p className="mt-1 text-sm text-muted">{u.storedList}</p>
-        </Section>
-
-        {/* appearance */}
-        <Section icon={<Moon className="size-5" />} tone="tone-sky" title={u.appearance} link={{ to: '/accessibility', label: 'Accessibility' }} delay={0.25}>
-          <Toggle icon={<Moon className="size-5" />} label={u.darkMode} description={u.darkModeDesc} checked={prefs.darkMode} onChange={(v) => update({ darkMode: v })} />
+        {/* settings: AI help, dark mode and bigger text in one place */}
+        <Section icon={<ShieldCheck className="size-5" />} tone="tone-navy" title={SETTINGS[prefs.language]} link={{ to: '/accessibility', label: t('navAccessibility') }} delay={0.2}>
+          <Toggle icon={<Sparkles className="size-5" />} label={u.aiHelp} checked={prefs.aiAllowed} onChange={setAi} />
+          {prefs.aiAllowed && status && !status.aiKeySet && <p className="px-3 text-xs text-muted">{t('aiOffTitle')}</p>}
+          <Toggle icon={<Moon className="size-5" />} label={u.darkMode} checked={prefs.darkMode} onChange={(v) => update({ darkMode: v })} />
           <Toggle icon={<Accessibility className="size-5" />} label={u.textSize} checked={prefs.elderlyMode} onChange={(v) => update({ elderlyMode: v })} />
+          <TrustBadge className="mt-2 px-3" />
         </Section>
       </div>
     </>
@@ -245,10 +238,10 @@ function Section({ icon, tone, title, link, action, delay, children }: {
 }) {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }}>
-      <Card className="h-full p-5">
-        <div className="mb-4 flex items-center gap-3">
-          <span className={`${tone} grid size-10 place-items-center rounded-2xl`}>{icon}</span>
-          <h2 className="flex-1 text-lg font-extrabold">{title}</h2>
+      <Card className="h-full p-4 sm:p-5">
+        <div className="mb-3 flex items-center gap-3 sm:mb-4">
+          <span className={`${tone} grid size-9 place-items-center rounded-xl sm:size-10 sm:rounded-2xl`}>{icon}</span>
+          <h2 className="flex-1 text-base font-extrabold sm:text-lg">{title}</h2>
           {action}
           {link && (
             <Link to={link.to} className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-bold text-brand hover:bg-brand-soft">

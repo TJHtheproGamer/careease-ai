@@ -44,8 +44,8 @@ export const LANDING_TEXT: Record<Lang, LandingText> = {
     bridgesTitle: 'Three bridges to better care',
     bridgesBody: 'One app for the moments that are hardest when language, age or ability get in the way.',
     bridges: [
-      { name: 'MediBridge', points: ['Scan a prescription into simple steps', 'Lab reports as clear visual cards', 'Dose reminders that tell your family'] },
-      { name: 'MediTranslate', points: ['Two-way doctor and patient translation', 'Medical words made simple', 'A clear summary after every visit'] },
+      { name: 'MediBridge', points: ['Scan a prescription into simple steps', 'Lab reports in plain words', 'Medicine reminders that tell your family', 'Book a doctor visit, step by step'] },
+      { name: 'Term simplifier', points: ['Type any medical word', 'Get a plain explanation', 'Hear it read aloud'] },
       { name: 'Mind & Motion', points: ['Home exercises with live movement feedback', 'A digital twin that shows good form', 'MindGarden, a calming wellbeing game'] },
     ],
     howTitle: 'How it works',
@@ -90,8 +90,8 @@ export const LANDING_TEXT: Record<Lang, LandingText> = {
     bridgesTitle: 'Tiga jambatan ke penjagaan lebih baik',
     bridgesBody: 'Satu aplikasi untuk saat paling sukar apabila bahasa, usia atau keupayaan menjadi halangan.',
     bridges: [
-      { name: 'MediBridge', points: ['Imbas preskripsi menjadi langkah mudah', 'Laporan makmal sebagai kad visual', 'Peringatan ubat yang memaklumkan keluarga'] },
-      { name: 'MediTranslate', points: ['Terjemahan dua hala doktor dan pesakit', 'Istilah perubatan dipermudah', 'Ringkasan jelas selepas setiap lawatan'] },
+      { name: 'MediBridge', points: ['Imbas preskripsi menjadi langkah mudah', 'Laporan makmal dalam bahasa mudah', 'Peringatan ubat yang memaklumkan keluarga', 'Buat temujanji doktor, langkah demi langkah'] },
+      { name: 'Penerang istilah', points: ['Taip apa-apa istilah perubatan', 'Dapatkan penerangan mudah', 'Dengar ia dibacakan'] },
       { name: 'Mind & Motion', points: ['Senaman di rumah dengan maklum balas gerakan', 'Kembar digital menunjukkan postur betul', 'MindGarden, permainan kesejahteraan yang menenangkan'] },
     ],
     howTitle: 'Cara ia berfungsi',
@@ -136,8 +136,8 @@ export const LANDING_TEXT: Record<Lang, LandingText> = {
     bridgesTitle: '通往更好照护的三座桥',
     bridgesBody: '当语言、年龄或能力成为障碍时，一个应用帮您度过最难的时刻。',
     bridges: [
-      { name: 'MediBridge', points: ['把处方变成简单步骤', '化验报告变成清楚的图卡', '服药提醒，也能通知家人'] },
-      { name: 'MediTranslate', points: ['医生与病人双向翻译', '把医学用语说得简单', '每次看诊后都有清楚摘要'] },
+      { name: 'MediBridge', points: ['把处方变成简单步骤', '化验报告用简单的话解释', '服药提醒，也能通知家人', '一步步预约看医生'] },
+      { name: '术语解释', points: ['输入任何医学用语', '得到简单的解释', '可以朗读给您听'] },
       { name: 'Mind & Motion', points: ['居家运动，实时动作反馈', '数字分身示范正确姿势', 'MindGarden，让心情平静的花园游戏'] },
     ],
     howTitle: '使用方法',
@@ -182,8 +182,8 @@ export const LANDING_TEXT: Record<Lang, LandingText> = {
     bridgesTitle: 'சிறந்த பராமரிப்புக்கு மூன்று பாலங்கள்',
     bridgesBody: 'மொழி, வயது அல்லது திறன் தடையாக இருக்கும் கடினமான தருணங்களுக்கு ஒரே செயலி.',
     bridges: [
-      { name: 'MediBridge', points: ['மருந்துச்சீட்டை எளிய படிகளாக்கும்', 'ஆய்வக அறிக்கை தெளிவான அட்டைகளாக', 'குடும்பத்துக்கும் தெரிவிக்கும் நினைவூட்டல்'] },
-      { name: 'MediTranslate', points: ['மருத்துவர்–நோயாளி இருவழி மொழிபெயர்ப்பு', 'மருத்துவச் சொற்கள் எளிமையாக', 'ஒவ்வொரு சந்திப்புக்கும் தெளிவான சுருக்கம்'] },
+      { name: 'MediBridge', points: ['மருந்துச்சீட்டை எளிய படிகளாக்கும்', 'ஆய்வக அறிக்கை எளிய சொற்களில்', 'குடும்பத்துக்கும் தெரிவிக்கும் நினைவூட்டல்', 'படிப்படியாக மருத்துவர் சந்திப்பு பதிவு'] },
+      { name: 'சொல் விளக்கி', points: ['எந்த மருத்துவச் சொல்லையும் தட்டச்சு செய்யுங்கள்', 'எளிய விளக்கம் பெறுங்கள்', 'சத்தமாக வாசிக்கக் கேளுங்கள்'] },
       { name: 'Mind & Motion', points: ['நேரடி அசைவு கருத்துடன் வீட்டுப் பயிற்சி', 'சரியான நிலையைக் காட்டும் டிஜிட்டல் இரட்டை', 'MindGarden, மனதை அமைதிப்படுத்தும் விளையாட்டு'] },
     ],
     howTitle: 'எப்படி வேலை செய்கிறது',

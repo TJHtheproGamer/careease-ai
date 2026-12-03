@@ -768,7 +768,9 @@ public class WebServer {
 
     /**
      * /api/family/... - the caregiver site. "code" turns a typed code into the family link; everything else starts
-     * with the link: GET shows the family view, POST alerts/{id}/seen ticks an alert. Family cannot change anything else.
+     * with the link: GET shows the family view, POST alerts/{id}/seen ticks an alert, and the carer can look after
+     * medicines (POST medicines, DELETE medicines/{id}) and book a clinic visit (GET clinics, GET clinics/{id}/slots,
+     * POST booking) with the same rules as the older person's own screens. Each change shows on their activity feed.
      */
     private String family(HttpExchange ex, String[] seg, String method, Params p, LocalDateTime now) throws CareEaseException {
         int lang = Lang.index(p.get("lang", "en"));
@@ -778,8 +780,25 @@ public class WebServer {
         }
         careease.account.FamilyAccess fa = accounts.openFamily(seg[0]);
         system = fa.getSystem();
+        String carer = fa.getCaregiver().getName();
         if (seg.length == 4 && seg[1].equals("alerts") && seg[3].equals("seen") && method.equals("POST")) {
             system.markAlertSeen(parseId(seg[2]));
+        } else if (seg.length >= 2 && seg[1].equals("medicines")) {
+            String[] sub = after(seg);
+            boolean add = sub.length == 1 && method.equals("POST");
+            boolean remove = sub.length == 2 && method.equals("DELETE");
+            if (!add && !remove) {
+                throw new NotFoundException("Unknown family request");
+            }
+            String name = remove ? system.findMedication(parseId(sub[1])).getName() : p.get("name", "");
+            medications(sub, false, add, remove, p);
+            system.recordFamilyChange(carer, (add ? "added the medicine " : "removed the medicine ") + name);
+        } else if (seg.length >= 2 && seg[1].equals("clinics") && method.equals("GET")) {
+            return clinics(after(seg), p, Lang.CODES[lang]);
+        } else if (seg.length == 2 && seg[1].equals("booking") && method.equals("POST")) {
+            Appointment a = system.bookAppointment(parseId(p.require("clinicId")), p.require("slot"), p.require("reason"),
+                    false, now);
+            system.recordFamilyChange(carer, "booked a doctor visit at " + a.getPlace());
         } else if (seg.length != 1 || !method.equals("GET")) {
             throw new NotFoundException("Unknown family request");
         }
@@ -802,6 +821,14 @@ public class WebServer {
             system.getAlerts().newest(i).toJson(j, patient, lang);
         }
         j.endArray();
+        j.key("medicines").raw(Json.medications(system));
+        Appointment[] up = new Appointment[AppointmentBook.MAX];
+        int upCount = system.upcomingAppointments(now, up);
+        j.key("visits").beginArray();
+        for (int i = 0; i < upCount; i++) {
+            up[i].toJson(j);
+        }
+        j.endArray();
         careease.model.Appointment next = system.nextAppointment();
         if (next == null) {
             j.field("nextAppointment", (String) null);
@@ -814,6 +841,15 @@ public class WebServer {
                 .field("exercise", w[3]).field("exerciseGoal", CareEaseSystem.REHAB_WEEKLY_GOAL)
                 .field("wellbeing", w[4]).field("helpCalls", w[5]).endObject();
         return j.endObject().toString();
+    }
+
+    /** The path segments after the first one: ["link", "medicines", "3"] becomes ["medicines", "3"]. */
+    private static String[] after(String[] seg) {
+        String[] out = new String[seg.length - 1];
+        for (int i = 1; i < seg.length; i++) {
+            out[i - 1] = seg[i];
+        }
+        return out;
     }
 
     /** Which device is asking (for counting wrong family codes): the first forwarded address, or the connection. */

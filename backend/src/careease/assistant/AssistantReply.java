@@ -19,6 +19,7 @@ public class AssistantReply {
 
     public String getIntent() { return intent; }
     public int getLanguage() { return language; }
+    public String getNavigate() { return navigate; }
 
     /** The language the reply is written in (the one the person spoke). */
     public AssistantReply inLanguage(int lang) {

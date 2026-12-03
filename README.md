@@ -12,7 +12,7 @@ Hackathon prototype. Fictional demo data only. CareEase supports, but never repl
 | | **Family & caregivers:** family see whether today's doses were taken; a dose 1 hour late, a booked visit or the **Help** button creates an alert in a labelled demo outbox (no real SMS is sent) | ✅ |
 | | **Emergency Mode:** a large SOS button (call 999) comes first, then a shortcut to call the emergency contact, the preferred language, tap-to-choose symptoms, and an **emergency communication card** written by Java in English, Malay, Chinese or Tamil for responders. It can be shown full screen or read aloud. It never diagnoses or delays calling 999. Opens from the red Help button, the MediBridge hub, or by saying "救命" / "help me" / "tolong saya" | ✅ |
 | | **Report explainer (Medical Report Visualizer):** paste a lab report, take a photo (needs an AI key) or try the sample. Java reads each result line, matches it to a 22-test glossary and compares the value **only with the reference range printed on the report**. Each result becomes a visual card: *What was measured? / What does it mean? / Is it within the lab's reference range?* (with a range bar) */ What should I ask my doctor?* It works in all 4 languages, has an "outside range" filter, copyable questions and read-aloud. It never diagnoses or suggests treatment | ✅ |
-| **MediTranslate** | Two-way doctor/patient translation (speech or typing, read aloud), 28 checked clinic phrases, medical term simplifier (20 terms × 4 languages), consultation summary sorted into sections | ✅ |
+| **Term simplifier** | Type a medical word or sentence and get a plain explanation with a three-picture story (40 terms × 4 languages), read aloud. The Java translation engine and clinic phrasebook stay in the backend | ✅ |
 | **Mind & Motion** | RehabVision: camera pose tracking (MediaPipe in the browser), 3 exercises, Java rep counter with posture tips, adjustable targets, clearly labelled simulated demo without a camera | ✅ |
 | | **Digital twin:** a rounded 2D figure mirrors the person live, next to an animated *target movement*; it shows knee, hip and shoulder angles, body lean, reps, a movement status (Good / Needs adjustment + tip) and a "your movement vs target" comparison. Includes a new chair-supported squat; the good-form share is saved with each practice | ✅ |
 | | **MindGarden (cozy wellbeing game):** a living animated garden with 5 levels that grow only from activities; **Milo**, a companion with 5 moods (happy, sad, calm, excited, sleeping) and many lines, optional AI replies; daily check-in with 5 emotion cards (stressed/sad days offer breathing, Rainy Thoughts or a gentle challenge, plus support contacts); **Breathe with Milo** with a glowing flower (4s/4s by default, adjustable, pause/stop); **Rainy Thoughts** (keep as a memory cloud, reflect with gentle questions, or let it drift away unsaved); seeds, water drops and flower tokens to plant, water and unlock 8 plants; a weekly decoration; a Garden Memories book; a My Journey page with charts. No streaks, no leaderboards, nothing lost on missed days | ✅ |
@@ -26,7 +26,7 @@ Needs a JDK 21+ and Node.js 20+. No Maven, no database. RehabVision's camera mod
 .\run.ps1            # Java backend (8081) + React dev server -> open http://localhost:5173
 .\run.ps1 -OnePort   # build React once, Java serves everything on http://localhost:8081
 .\run.ps1 -Demo      # same, but every new account starts with the fictional demo data (Mdm. Lim)
-.\run.ps1 -Test      # 288 plain-Java self-tests
+.\run.ps1 -Test      # 298 plain-Java self-tests
 ```
 
 By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)` then
@@ -35,7 +35,7 @@ By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)`
 ## Publish it as a website
 
 The whole app is one Docker image: Java serves the API **and** the built React site on one port
-(`Dockerfile`, multi-stage: build React → compile Java and run the 288 self-tests → small Java 21 runtime).
+(`Dockerfile`, multi-stage: build React → compile Java and run the 298 self-tests → small Java 21 runtime).
 
 **Free on Render (about 10 minutes):**
 1. Put this folder on GitHub (a new repository; `config.txt`, `data/`, `accounts/` and the demo folders are git-ignored, so no keys, passwords or health data go up).
@@ -129,7 +129,9 @@ A son, daughter or carer can follow along on their own phone, without an account
 1. The older person opens **MediBridge → Family & caregivers**, adds the carer and taps **Share with family**.
 2. CareEase makes a private link and an 8-character code (like `K7PM-2QXA`). **Copy link** or **WhatsApp** sends both.
 3. The carer opens the link, or goes to `/family` and types the code (small letters, spaces and dashes are fine).
-4. They see today's medicines (taken / missed / later), alerts they can tick as seen, the next appointment and a 7-day summary. They cannot change anything.
+4. They see today's medicines (taken / missed / later), alerts they can tick as seen and upcoming doctor visits.
+   They can also **add or remove a medicine** and **book a doctor visit** (why → which clinic → which time) for the older person.
+   Every change shows up in the older person's activity as "Daniel (family) added the medicine ...".
 5. **Turn off** stops the link at once; **New link** replaces it. Five wrong codes from one device lock it out for a while.
 
 Only SHA-256 hashes of links and codes are kept in `accounts/family_links.txt` (`FamilyLinkBook`).
@@ -202,7 +204,7 @@ The person can also turn AI help off in the welcome or on **Profile → Privacy*
 ## Users, screens and business rules
 
 **User:** a patient (often elderly), on one device. **Screens:** Landing, Dashboard, MediBridge, Prescription Scanner,
-My Medicines, Voice Assistant, See a doctor, Family & caregivers, Help dialog, Emergency Mode, Report explainer, MediTranslate, Mind & Motion, RehabVision, MindGarden, Accessibility, Welcome (3 steps), Profile & records, Try it live, Impact.
+My Medicines, Voice Assistant, See a doctor, Family & caregivers, Help dialog, Emergency Mode, Report explainer, Term simplifier, Mind & Motion, RehabVision, MindGarden, Accessibility, Welcome (3 steps), Profile & records, Try it live, Impact.
 
 **Rules (Java):** medicine name required; 1–6 reminder times in HH:mm, no duplicates; at most 50 medicines;
 doses are stored as written and never calculated; a dose is TAKEN (marked today), DUE (time passed) or UPCOMING;
@@ -227,13 +229,13 @@ Start with `.\run.ps1 -Demo` and create an account: it starts with the fictional
 3. **MediBridge → Prescription scanner → "Try a sample"**: each medicine becomes a simple instruction in the chosen language. Atorvastatin `[unclear]` is **flagged, not guessed**; Paracetamol "when needed" is flagged for having no maximum. "Add to my reminders" creates reminders.
 4. **Voice assistant**: say or type "I took my medicine" → Java marks the next dose; "When is my appointment?" → the seeded clinic visit.
    **The WOW moment:** tap **中文** and say (or tap) "我不舒服，我想看医生". Java detects Mandarin and answers in Mandarin; the app switches to Chinese + Elderly Mode and opens **See a doctor**. Answer the safety question "没有" (no), pick clinic 1, pick a time, tick "tell my family" and confirm "好". Then open **Family & caregivers**: the appointment alert to Mei Ling is in the demo outbox. Press the red **Help** button to show call-999 and the confirmed family alert.
-5. **MediTranslate → "Play a demo visit"**: doctor (English) and patient (Malay/Chinese/Tamil) take turns; each line shows where its translation came from. Type a sentence that is not in the phrasebook: in demo mode it is marked **Not translated** instead of being guessed. Open **Summary**: warnings, tests, next visit and medicines are sorted by Java rules, quoting the exact words. Try **Term simplifier** with "kencing manis".
+5. **Term simplifier**: type "kencing manis" or tap a word such as HbA1c to see it explained in plain words.
 6. **Mind & Motion → RehabVision**: camera mode (side-on, sit to stand) or **Simulated demo** if there is no camera. The rep counter, partial reps and "slow down" tips come from Java ~10 times a second. Finish and save.
    **Digital twin:** choose **Chair-supported squat** → Simulated demo → Start. The green figure mirrors the movement next to the blue target figure, with knee/hip angles, reps and status. Every third simulated rep leans too far, so the status turns to **Needs adjustment** with a tip.
 7. **Emergency Mode:** press the red **Help** button → **Open Emergency Mode**. 999 is the first, biggest button. Tap "Chest pain" and "Dizzy": the card updates in English for the paramedic; press **Speak to responders**, switch the card to Bahasa Melayu, and **Show big card**.
 8. **Report explainer:** MediBridge → **Report explainer** → **Try a sample report**. 11 results become visual cards; 4 are outside the report's range (haemoglobin low, glucose and HbA1c high, and total cholesterol above `< 5.2` even though the lab printed no flag). Tap **Outside range**, then **Copy my questions**, then switch the language to 中文 and the cards follow.
 9. **MindGarden** (Mind & Motion → MindGarden; add `?time=day` or `?time=night` to fix the sky): Milo greets you. **Activities → Check-in → Stressed**: Milo looks worried, +1 seed, three gentle options. **Rainy Thoughts**: write "I'm worried about my exam" → **Reflect** (gentle questions) → **Let it drift** (+1 token). **Breathe with Milo** with 3 breaths (+2 drops, level up). Back in the garden, tap the tulip to water it: it blooms and Milo celebrates. **Memories**: add one. **My Journey**: the charts.
-10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (288 checks).
+10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (298 checks).
 
 **How the two halves connect (for the report):** every screen calls `fetch('/api/...')` with a form-encoded body
 (`frontend/src/lib/api.ts`). `server/WebServer` (JDK `HttpServer`) reads it with `util/Params`, calls one method on

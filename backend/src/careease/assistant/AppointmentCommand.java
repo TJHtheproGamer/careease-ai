@@ -39,13 +39,13 @@ public class AppointmentCommand extends VoiceCommand {
     public AssistantReply run(CareEaseSystem system, int lang, String lower) {
         Appointment a = system.nextAppointment();
         if (a == null) {
-            return new AssistantReply(intent(), say(NONE, lang), "/medibridge/assistant", null);
+            return new AssistantReply(intent(), say(NONE, lang), "/medibridge/appointments", null);
         }
         String day = DAYS[lang][a.getWhen().getDayOfWeek().getValue() - 1];
         String month = MONTHS[lang][a.getWhen().getMonthValue() - 1];
         String time = DoseEntry.spoken(a.getWhen().toLocalTime());
         String when = lang == 2 ? month + a.getWhen().getDayOfMonth() + "日 " + day + " " + time
                 : day + " " + a.getWhen().getDayOfMonth() + " " + month + ", " + time;
-        return new AssistantReply(intent(), say(NEXT, lang, a.getTitle(), when, a.getPlace()), "/medibridge/assistant", null);
+        return new AssistantReply(intent(), say(NEXT, lang, a.getTitle(), when, a.getPlace()), "/medibridge/appointments", null);
     }
 }

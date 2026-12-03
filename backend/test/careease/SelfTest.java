@@ -356,6 +356,20 @@ public class SelfTest {
         check("family: nonsense links are refused", expectAuth(() -> restarted.openFamily("not-a-link")));
         int[] week = meiData.weekSummary(java.time.LocalDateTime.now());
         check("family: weekly summary counts planned doses", week.length == 6 && week[1] == 0 && week[0] == 0);
+        CareEaseSystem famSys = restarted.openFamily(restarted.createFamilyLink(mei, son.getId()).getLink()).getSystem();
+        careease.model.Medication famMed = famSys.addMedication("Amlodipine", "5 mg", "", new String[] {"08:00"}, new String[] {""}, 1, "MANUAL");
+        famSys.recordFamilyChange("Daniel", "added the medicine Amlodipine");
+        check("family: a carer's new medicine is in the person's own list, and they can see who added it",
+                meiData.getMedications().findById(famMed.getId()) != null
+                && meiData.getActivities().newest(0).getTitle().equals("Daniel (family) added the medicine Amlodipine"));
+        boolean unknownRefused = false;
+        try {
+            famSys.findMedication(9999);
+        } catch (NotFoundException e) {
+            unknownRefused = true;
+        }
+        check("family: removing an unknown medicine is refused", unknownRefused);
+        famSys.deleteMedication(famMed.getId());
 
         restarted.signOut(token);
         careease.account.AccountService third = new careease.account.AccountService(adir.getPath(), dir.getPath() + "/no-config.txt", false);
@@ -523,6 +537,9 @@ public class SelfTest {
         }
         TermLookup terms = s.explainTerms("Your HbA1c and 血压 are fine, no overdose", Lang.MS);
         check("terms: finds HbA1c and Chinese alias, not 'dose' inside 'overdose'", terms.getCount() == 2);
+        check("terms: the glossary has 40 words", careease.translate.Glossary.size() == 40);
+        TermLookup newer = s.explainTerms("Ayah kena angin ahmar dan 骨折", Lang.EN);
+        check("terms: finds new words in Malay and Chinese (stroke, fracture)", newer.getCount() == 2);
         s.undoLast(c.getId());
 
         CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
@@ -826,6 +843,16 @@ public class SelfTest {
         check("voice: '救命' opens Emergency Mode", "EMERGENCY".equals(s.ask("救命", Lang.EN).getIntent()));
         check("voice: 'help me' opens Emergency Mode", "EMERGENCY".equals(s.ask("Help me please", Lang.EN).getIntent()));
         check("voice: 'what can you do' is still the help list", "HELP".equals(s.ask("What can you do?", Lang.EN).getIntent()));
+        AssistantReply pk = s.ask("what is painkiller", Lang.EN);
+        check("voice: 'what is painkiller' explains it and opens that word", "EXPLAIN_TERM".equals(pk.getIntent())
+                && "/terms?q=Painkiller".equals(pk.getNavigate()) && pk.getText().contains("pain"));
+        AssistantReply demam = s.ask("apa itu demam", Lang.EN);
+        check("voice: 'apa itu demam' explains fever in Malay", "EXPLAIN_TERM".equals(demam.getIntent()) && demam.getLanguage() == Lang.MS);
+        check("voice: 'i m not felling well' (typos) starts a doctor booking", "BOOK_VISIT".equals(s.ask("i m not felling well", Lang.EN).getIntent()));
+        check("voice: 'take me to my family' opens the family page", "/medibridge/family".equals(s.ask("take me to my family", Lang.EN).getNavigate()));
+        check("voice: 'open my lab report' opens the report explainer", "/medibridge/report".equals(s.ask("open my lab report", Lang.EN).getNavigate()));
+        check("voice: 'explain my prescription' is still about the person's own prescription",
+                "EXPLAIN_PRESCRIPTION".equals(s.ask("explain my prescription", Lang.EN).getIntent()));
 
         // ---- Digital twin: every joint angle and the squat's movement criteria
         Pose squat = Pose.parse(sidePose(95, 105, 95), 640 / 480.0);

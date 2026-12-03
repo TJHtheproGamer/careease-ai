@@ -155,13 +155,14 @@ export interface Caregiver {
   /** private family link and code, only on the older person's own Family page; null when turned off */
   link?: string | null; code?: string | null
 }
-/** What the caregiver site shows (opened with a family link; read-only except ticking alerts as seen). */
+/** What the caregiver site shows (opened with a family link): today, alerts, medicines and coming visits. */
 export interface FamilyView {
   patientName: string; updatedAt: string
   caregiver: { id: number; name: string; relation: string }
   doses: { reminderId: number; medicationName: string; dosage: string; time: string; caregiverStatus: 'TAKEN' | 'MISSED' | 'DUE' | 'UPCOMING' }[]
   unseen: number; alerts: CaregiverAlert[]
   nextAppointment: { title: string; place: string; when: string } | null
+  medicines: Medication[]; visits: Appointment[]
   week: { taken: number; planned: number; missed: number; exercise: number; exerciseGoal: number; wellbeing: number; helpCalls: number }
 }
 export interface CaregiverAlert {
@@ -335,6 +336,16 @@ export const api = {
   familySeen: (link: string, id: number, lang: Lang) =>
     request<FamilyView>(`/family/${encodeURIComponent(link)}/alerts/${id}/seen`, 'POST', { lang }),
   familyCode: (code: string) => request<{ link: string }>('/family/code', 'POST', { code }),
+  // a family carer looking after medicines and doctor visits (same Java rules as the older person's own screens)
+  familyAddMedicine: (link: string, m: NewMedication, lang: Lang) =>
+    request<FamilyView>(`/family/${encodeURIComponent(link)}/medicines?lang=${lang}`, 'POST', medicationForm(m)),
+  familyRemoveMedicine: (link: string, id: number, lang: Lang) =>
+    request<FamilyView>(`/family/${encodeURIComponent(link)}/medicines/${id}?lang=${lang}`, 'DELETE'),
+  familyClinics: (link: string, lang: Lang) => request<ClinicList>(`/family/${encodeURIComponent(link)}/clinics?lang=${lang}`),
+  familySlots: (link: string, clinicId: number) =>
+    request<{ clinicId: number; clinicName: string; slots: string[] }>(`/family/${encodeURIComponent(link)}/clinics/${clinicId}/slots`),
+  familyBook: (link: string, clinicId: number, slot: string, reason: VisitReason, lang: Lang) =>
+    request<FamilyView>(`/family/${encodeURIComponent(link)}/booking?lang=${lang}`, 'POST', { clinicId, slot, reason }),
 
   phrases: () => request<{ phrases: Phrase[]; demoScript: string[] }>('/translate/phrases'),
   explainTerms: (text: string, lang: Lang) => request<TermLookup>('/translate/terms/explain', 'POST', { text, lang }),

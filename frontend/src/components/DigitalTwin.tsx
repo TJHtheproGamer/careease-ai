@@ -196,7 +196,6 @@ export function DigitalTwin({ state, pointsRef, aspect, mirror, running }: {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold">{tw.title}</h2>
-          <p className="text-sm text-muted">{tw.subtitle}</p>
         </div>
         {state && state.goodFormPercent >= 0 && (
           <span className="rounded-full bg-ok-soft px-3 py-1 text-sm font-semibold text-ok">{tw.goodForm}: {state.goodFormPercent}%</span>

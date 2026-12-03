@@ -44,7 +44,7 @@ public final class Lang {
             }
         }
         String lower = text.toLowerCase();
-        if (java.util.regex.Pattern.compile("\\b(saya|tidak|tak|sihat|doktor|nak|mahu|ubat|temujanji|jumpa|klinik|sakit|tolong|boleh)\\b")
+        if (java.util.regex.Pattern.compile("\\b(saya|tidak|tak|sihat|doktor|nak|mahu|ubat|temujanji|jumpa|klinik|sakit|tolong|boleh|apa|apakah|itu|maksud|buka|tunjuk|keluarga|laporan|terangkan)\\b")
                 .matcher(lower).find()) {
             return MS;
         }

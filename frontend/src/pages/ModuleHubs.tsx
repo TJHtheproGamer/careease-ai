@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
-import { ArrowRight, Bell, FileText, Dumbbell, Flower2, Mic, Pill, ScanLine, Sprout, Stethoscope } from 'lucide-react'
+import { ArrowRight, Bell, FileText, Dumbbell, Flower2, Pill, ScanLine, Sprout, Stethoscope } from 'lucide-react'
 import { CARE_TEXT } from '../i18n/care'
 import { REPORT_TEXT } from '../i18n/report'
 import type { ReactNode } from 'react'
@@ -14,8 +14,6 @@ function HubHero({ title, subtitle, icon, gradient }: { title: string; subtitle:
   return (
     <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
       className={clsx('relative mb-4 overflow-hidden rounded-3xl bg-gradient-to-br p-4 text-white shadow-lift sm:mb-6 sm:rounded-[2rem] sm:p-6 md:p-8', gradient)}>
-      <div className="dot-grid absolute inset-0 opacity-50" aria-hidden />
-      <div className="absolute -right-12 -top-16 size-60 rounded-full bg-white/10 blur-2xl" aria-hidden />
       <div className="relative flex items-center gap-4">
         <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/20 backdrop-blur sm:size-14">{icon}</div>
         <div>
@@ -37,7 +35,7 @@ function TileGrid({ tiles }: { tiles: Tile[] }) {
             <div className={clsx('grid size-11 shrink-0 place-items-center rounded-2xl sm:size-13', tile.tone)}>{tile.icon}</div>
             <div className="min-w-0 flex-1">
               <h2 className="text-base font-extrabold sm:text-lg">{tile.title}</h2>
-              <p className="mt-0.5 line-clamp-2 text-sm text-muted sm:mt-1 sm:line-clamp-none">{tile.desc}</p>
+              <p className="mt-0.5 line-clamp-1 text-sm text-muted sm:mt-1">{tile.desc}</p>
             </div>
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-muted transition-colors group-hover:bg-brand group-hover:text-white">
               <ArrowRight className="size-4" aria-hidden />
@@ -59,8 +57,7 @@ export function MediBridgeHub() {
         { to: '/medibridge/scan', title: t('scanTitle'), desc: t('scanIntro'), icon: <ScanLine className="size-6" />, tone: 'tone-teal' },
         { to: '/medibridge/report', title: REPORT_TEXT[prefs.language].title, desc: REPORT_TEXT[prefs.language].tileDesc, icon: <FileText className="size-6" />, tone: 'tone-navy' },
         { to: '/medibridge/reminders', title: t('myMedicines'), desc: t('remindersIntro'), icon: <Bell className="size-6" />, tone: 'tone-mint' },
-        { to: '/medibridge/assistant', title: t('assistantTitle'), desc: t('assistantIntro'), icon: <Mic className="size-6" />, tone: 'tone-sky' },
-        { to: '/medibridge/book', title: c.bookTitle, desc: c.bookTileDesc, icon: <Stethoscope className="size-6" />, tone: 'tone-amber', wide: true },
+        { to: '/medibridge/book', title: c.bookTitle, desc: c.bookTileDesc, icon: <Stethoscope className="size-6" />, tone: 'tone-amber' },
       ]} />
     </>
   )

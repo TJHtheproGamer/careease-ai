@@ -222,6 +222,11 @@ public class CareEaseSystem {
         labReports.save();
     }
 
+    /** Shows the older person what a family carer changed for them (on their activity feed). */
+    public void recordFamilyChange(String carerName, String what) throws DataFileException {
+        record(Activity.CARE, carerName + " (family) " + what);
+    }
+
     private void record(String type, String title) throws DataFileException {
         activities.add(type, title, LocalDateTime.now().withNano(0));
         activities.save();
@@ -357,6 +362,14 @@ public class CareEaseSystem {
         medications.add(m);
         medications.save();
         record(Activity.MEDICATION, "Added " + cleanName + " to reminders");
+        return m;
+    }
+
+    public Medication findMedication(int id) throws NotFoundException {
+        Medication m = medications.findById(id);
+        if (m == null) {
+            throw new NotFoundException("Medication " + id + " was not found.");
+        }
         return m;
     }
 
