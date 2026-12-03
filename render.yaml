@@ -1,0 +1,13 @@
+# One-click hosting on Render (render.com): New → Blueprint → pick this GitHub repository.
+# It builds the Dockerfile and gives the site a public https://careease-ai-xxxx.onrender.com address.
+services:
+  - type: web
+    name: careease-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/system/status
+    envVars:
+      # Optional. Leave empty and the site works fully without AI (rules-based answers, clearly labelled).
+      # If you add a key, every visitor can use it, so set a spending limit with the AI provider first.
+      - key: GEMINI_API_KEY
+        sync: false

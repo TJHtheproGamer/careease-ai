@@ -1,0 +1,61 @@
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import { PreferencesProvider } from './context/Preferences'
+import { SystemStatusProvider } from './lib/SystemStatus'
+import { AppShell } from './components/AppShell'
+import Landing from './pages/Landing'
+import Welcome from './pages/Welcome'
+import Dashboard from './pages/Dashboard'
+import NotFound from './pages/NotFound'
+import Reminders from './pages/Reminders'
+import AccessibilitySettings from './pages/AccessibilitySettings'
+import {
+  MediBridgeHub, MindMotionHub,
+} from './pages/ModuleHubs'
+const PrescriptionScanner = lazy(() => import('./pages/PrescriptionScanner'))
+const VoiceAssistant = lazy(() => import('./pages/VoiceAssistant'))
+const MediTranslate = lazy(() => import('./pages/MediTranslate'))
+const RehabVision = lazy(() => import('./pages/RehabVision'))
+const MindGarden = lazy(() => import('./pages/mindgarden/MindGardenApp'))
+const BookAppointment = lazy(() => import('./pages/BookAppointment'))
+const Caregiver = lazy(() => import('./pages/Caregiver'))
+const EmergencyMode = lazy(() => import('./pages/EmergencyMode'))
+const ReportExplainer = lazy(() => import('./pages/ReportExplainer'))
+const Profile = lazy(() => import('./pages/Profile'))
+const TryLive = lazy(() => import('./pages/TryLive'))
+const Impact = lazy(() => import('./pages/Impact'))
+
+export default function App() {
+  return (
+    <PreferencesProvider>
+      <SystemStatusProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route path="/welcome" element={<Welcome />} />
+            <Route path="/try" element={<Suspense fallback={<div className="stage min-h-dvh" />}><TryLive /></Suspense>} />
+            <Route path="/impact" element={<Suspense fallback={<div className="stage min-h-dvh" />}><Impact /></Suspense>} />
+            <Route element={<AppShell />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/medibridge" element={<MediBridgeHub />} />
+              <Route path="/medibridge/scan" element={<PrescriptionScanner />} />
+              <Route path="/medibridge/reminders" element={<Reminders />} />
+              <Route path="/medibridge/assistant" element={<VoiceAssistant />} />
+              <Route path="/medibridge/report" element={<ReportExplainer />} />
+              <Route path="/medibridge/book" element={<BookAppointment />} />
+              <Route path="/medibridge/family" element={<Caregiver />} />
+              <Route path="/emergency" element={<EmergencyMode />} />
+              <Route path="/translate" element={<MediTranslate />} />
+              <Route path="/mind-motion" element={<MindMotionHub />} />
+              <Route path="/mind-motion/rehab" element={<RehabVision />} />
+              <Route path="/mind-motion/garden/*" element={<MindGarden />} />
+              <Route path="/accessibility" element={<AccessibilitySettings />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </SystemStatusProvider>
+    </PreferencesProvider>
+  )
+}

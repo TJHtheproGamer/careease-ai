@@ -1,0 +1,428 @@
+// Typed client for the Java backend (plain Java, com.sun.net.httpserver). Vite proxies /api to http://localhost:8081.
+
+export type Lang = 'en' | 'ms' | 'zh' | 'ta'
+
+export interface Preferences {
+  elderlyMode: boolean
+  highContrast: boolean
+  voiceMode: boolean
+  reduceMotion: boolean
+  language: Lang
+  darkMode: boolean
+  /** privacy: false means nothing is ever sent to an AI service */
+  aiAllowed: boolean
+}
+
+export type DoseStatus = 'TAKEN' | 'DUE' | 'UPCOMING'
+
+export interface ScheduleItem {
+  reminderId: number
+  medicationId: number
+  medicationName: string
+  dosage: string | null
+  instructions: string | null
+  time: string // "08:30:00"
+  label: string | null
+  status: DoseStatus
+}
+
+export interface Reminder { id: number; time: string; label: string | null; takenToday: boolean }
+
+export interface Medication {
+  id: number
+  name: string
+  dosage: string | null
+  instructions: string | null
+  reminders: Reminder[]
+}
+
+export type ActivityType = 'MEDICATION' | 'PRESCRIPTION' | 'TRANSLATION' | 'REHAB' | 'WELLBEING' | 'ACCESSIBILITY' | 'ASSISTANT' | 'CARE' | 'REPORT'
+
+export interface Activity { id: number; type: ActivityType; title: string; occurredAt: string }
+
+export interface Dashboard {
+  displayName: string
+  todaysDoses: ScheduleItem[]
+  recentActivity: Activity[]
+  progress: {
+    dosesTaken: number
+    dosesToday: number
+    rehabSessionsThisWeek: number
+    rehabWeeklyGoal: number
+    wellbeingActivitiesThisWeek: number
+    wellbeingWeeklyGoal: number
+  }
+}
+
+export interface SystemStatus {
+  status: string
+  aiProvider: 'GEMINI' | 'OPENAI_COMPATIBLE' | 'DEMO'
+  aiModel: string | null
+  /** true when no AI key is set (AI features fall back to Java rules) */
+  demoMode: boolean
+  /** 'real': the person's own data; 'demo': the fictional demo profile started with --demo */
+  mode: 'real' | 'demo'
+  /** a real user who has not entered a name yet sees the welcome set-up */
+  needsSetup: boolean
+  aiAllowed: boolean
+  aiKeySet: boolean
+}
+
+export type TriageLevelKey = 'EMERGENCY' | 'SEE_DOCTOR' | 'WATCH'
+export interface TriageSymptom { key: string; name: string; redFlag: boolean }
+export interface TriageResult {
+  level: TriageLevelKey; colour: 'RED' | 'AMBER' | 'GREEN'; title: string; action: string; basedOn: string
+  reasons: string[]; symptoms: string[]
+}
+
+export interface NewMedication {
+  name: string
+  dosage?: string
+  instructions?: string
+  source?: 'MANUAL' | 'PRESCRIPTION'
+  reminders: { time: string; label?: string }[]
+}
+
+export interface RxFlag { code: 'UNREADABLE' | 'NO_FREQUENCY' | 'NO_DOSE' | 'NO_MAX'; message: string }
+
+export interface RxItem {
+  name: string
+  strength: string | null
+  form: string | null
+  dose: string | null
+  frequencyCode: string | null
+  frequency: string | null
+  mealTiming: 'NONE' | 'AFTER' | 'BEFORE' | 'WITH' | 'EMPTY_STOMACH'
+  durationDays: number
+  originalText: string
+  simplified: string | null
+  simplifiedEnglish: string | null
+  flags: RxFlag[]
+  suggestedReminders: { time: string; label: string }[]
+}
+
+export interface Prescription {
+  id: number
+  createdAt: string
+  source: 'PHOTO' | 'TEXT' | 'SAMPLE'
+  originalText: string
+  otherText: string
+  unclearCount: number
+  aiExplanation: string | null
+  aiExplanationLanguage: string | null
+  aiLive: boolean
+  confirmNote: string
+  items: RxItem[]
+}
+
+export interface PrescriptionSummary {
+  id: number
+  createdAt: string
+  source: string
+  itemCount: number
+  unclearCount: number
+  firstMedicine: string | null
+}
+
+export interface AssistantReply {
+  heard: string
+  intent: string
+  reply: string
+  navigate: string | null
+  action: 'elderlyOn' | 'elderlyOff' | 'ACCESSIBLE_BOOKING' | 'EMERGENCY_MODE' | null
+  /** The language the person spoke (the reply is in it). */
+  language: Lang | null
+}
+
+export interface Appointment { id: number; title: string; place: string; when: string; notes: string; clinicId?: number }
+
+export type VisitReason = 'UNWELL' | 'FOLLOW_UP' | 'REFILL' | 'OTHER'
+export interface Clinic {
+  id: number; name: string; kind: 'CLINIC' | 'HOSPITAL'; address: string; phone: string
+  distanceKm: number; speaksYourLanguage: boolean; languages: Lang[]; wheelchair: boolean; hours: string; openSaturday: boolean
+}
+export interface ClinicList { usedYourLocation: boolean; note: string; clinics: Clinic[] }
+export interface Booking { appointment: Appointment; caregiversNotified: boolean; notifiedNames: string }
+export interface Caregiver { id: number; name: string; relation: string; phone: string }
+export interface CaregiverAlert {
+  id: number; type: 'EMERGENCY' | 'MISSED_DOSE' | 'APPOINTMENT'; severity: 'HIGH' | 'MEDIUM' | 'INFO'
+  time: string; message: string; recipients: string; channel: string; seen: boolean
+}
+export interface CaregiverView {
+  patientName: string; channel: string; note: string; caregivers: Caregiver[]
+  doses: { reminderId: number; medicationName: string; time: string; caregiverStatus: 'TAKEN' | 'MISSED' | 'DUE' | 'UPCOMING' }[]
+  unseen: number; alerts: CaregiverAlert[]
+}
+export interface EmergencyCardView {
+  language: Lang; title: string; disclaimer: string; message: string
+  rows: { key: string; label: string; value: string; empty: boolean }[]
+}
+export interface EmergencyStored {
+  preferredLanguage: Lang; communication: string; conditions: string; allergies: string; bloodType: string
+  notes: string; shareMedicines: boolean; symptoms: string[]; symptomsAt: string | null
+}
+export interface EmergencyView {
+  emergencyNumber: string; patientName: string; contact: Caregiver | null; stored: EmergencyStored
+  mine: EmergencyCardView; responder: EmergencyCardView; symptomOptions: { key: string; name: string; selected: boolean }[]
+}
+export type LabStatus = 'BELOW' | 'WITHIN' | 'ABOVE' | 'NO_RANGE'
+export interface LabResult {
+  line: string; nameAsWritten: string; testKey: string | null; name: string; known: boolean
+  value: number; valueText: string; unit: string; status: LabStatus; statusText: string; reportFlag: 'H' | 'L' | null
+  meaning: string; outsideNote: string | null; question: string | null
+  range: { text: string; low: number | null; high: number | null } | null
+}
+export interface LabReport {
+  id: number; createdAt: string; source: 'SAMPLE' | 'TEXT' | 'PHOTO'; originalText: string
+  count: number; outsideCount: number; unknownCount: number; aiLive: boolean
+  aiExplanation: string | null; aiExplanationLanguage: string | null
+  results: LabResult[]; generalQuestions: string[]
+}
+export interface ImpactMetric {
+  key: 'HOURS' | 'REPORTS' | 'REMINDERS'; title: string; unit: string; perPersonPerYear: number; projected: number
+  assumption: string; yours: number; yoursLabel: string
+}
+export interface ImpactView { people: number; minPeople: number; maxPeople: number; estimate: string; metrics: ImpactMetric[] }
+export interface LabReportSummary { id: number; createdAt: string; source: string; count: number; outsideCount: number }
+export interface VoiceAnswer { answer: 'YES' | 'NO' | 'NUMBER' | 'NONE'; number: number }
+
+export class ApiError extends Error {
+  status: number
+  fields?: Record<string, string>
+  constructor(status: number, message: string, fields?: Record<string, string>) {
+    super(message)
+    this.status = status
+    this.fields = fields
+  }
+}
+
+type FormValue = string | number | boolean | null | undefined
+
+/**
+ * Every request goes to the Java backend. Data is sent as an HTML form body
+ * (application/x-www-form-urlencoded), which the Java Params class reads without any library.
+ */
+async function request<T>(path: string, method = 'GET', form?: Record<string, FormValue>): Promise<T> {
+  let body: URLSearchParams | undefined
+  if (form) {
+    body = new URLSearchParams()
+    for (const [k, v] of Object.entries(form)) {
+      if (v !== undefined && v !== null) body.append(k, String(v))
+    }
+  }
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, { method, body })
+  } catch {
+    throw new ApiError(0, 'Cannot reach the CareEase server. Is the Java backend running?')
+  }
+  if (res.status === 204) return undefined as T
+  const data = await res.json().catch(() => null)
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.message ?? `Request failed (${res.status})`, data?.fields ?? undefined)
+  }
+  return data as T
+}
+
+const medicationForm = (m: NewMedication) => {
+  const form: Record<string, FormValue> = { name: m.name, dosage: m.dosage, instructions: m.instructions, source: m.source }
+  m.reminders.forEach((r, i) => {
+    form[`time${i}`] = r.time
+    form[`label${i}`] = r.label
+  })
+  return form
+}
+
+export const api = {
+  status: () => request<SystemStatus>('/system/status'),
+  rename: (displayName: string) => request<{ id: number; displayName: string; consentedOn: string }>('/users', 'POST', { displayName }),
+  profile: () => request<{ id: number; displayName: string; consentedOn: string }>('/users'),
+  setUp: (displayName: string) => request<{ id: number; displayName: string; consentedOn: string }>('/users', 'POST', { displayName, consent: true }),
+  triageSymptoms: (lang: Lang) => request<TriageSymptom[]>(`/triage?lang=${lang}`),
+  triage: (symptoms: string[], days: number, worse: boolean, lang: Lang) =>
+    request<TriageResult>('/triage', 'POST', { symptoms: symptoms.join(','), days, worse, lang }),
+  dashboard: () => request<Dashboard>('/dashboard'),
+  preferences: () => request<Preferences>('/accessibility'),
+  savePreferences: (p: Preferences) => request<Preferences>('/accessibility', 'POST', { ...p }),
+  medications: () => request<Medication[]>('/medications'),
+  addMedication: (m: NewMedication) => request<Medication>('/medications', 'POST', medicationForm(m)),
+  deleteMedication: (id: number) => request<void>(`/medications/${id}`, 'DELETE'),
+  todaySchedule: () => request<ScheduleItem[]>('/medications/schedule/today'),
+  markTaken: (reminderId: number, taken: boolean) =>
+    request<ScheduleItem>(`/medications/reminders/${reminderId}/taken`, taken ? 'POST' : 'DELETE'),
+
+  samplePrescription: () => request<{ text: string }>('/prescriptions/sample'),
+  scanText: (text: string, lang: Lang, sample = false) =>
+    request<Prescription>('/prescriptions/scan', 'POST', { text, lang, sample }),
+  scanImage: (image: string, lang: Lang) => request<Prescription>('/prescriptions/scan', 'POST', { image, lang }),
+  prescription: (id: number, lang: Lang) => request<Prescription>(`/prescriptions/${id}?lang=${lang}`),
+  prescriptions: () => request<PrescriptionSummary[]>('/prescriptions'),
+
+  assistant: (text: string, lang: Lang) => request<AssistantReply>('/assistant', 'POST', { text, lang }),
+  nextAppointment: () => request<Appointment | null>('/appointments'),
+
+  clinics: (lang: Lang, lat?: number, lon?: number) =>
+    request<ClinicList>(`/clinics?lang=${lang}` + (lat !== undefined && lon !== undefined ? `&lat=${lat}&lon=${lon}` : '')),
+  slots: (clinicId: number) => request<{ clinicId: number; clinicName: string; slots: string[] }>(`/clinics/${clinicId}/slots`),
+  book: (clinicId: number, slot: string, reason: VisitReason, notify: boolean) =>
+    request<Booking>('/booking', 'POST', { clinicId, slot, reason, notify }),
+  voiceAnswer: (text: string, number: boolean) => request<VoiceAnswer>('/booking/answer', 'POST', { text, number }),
+  emergencyView: (lang: Lang, responder: Lang) => request<EmergencyView>(`/emergency?lang=${lang}&for=${responder}`),
+  openEmergency: (lang: Lang, responder: Lang) => request<EmergencyView>('/emergency/open', 'POST', { lang, for: responder }),
+  setSymptoms: (keys: string[], lang: Lang, responder: Lang) =>
+    request<EmergencyView>('/emergency/symptoms', 'POST', { symptoms: keys.join(','), lang, for: responder }),
+  saveEmergencyCard: (c: Omit<EmergencyStored, 'symptoms' | 'symptomsAt'>, lang: Lang, responder: Lang) =>
+    request<EmergencyView>('/emergency/card', 'POST', { ...c, lang, for: responder }),
+  emergencyAlert: (lang: Lang, responder: Lang) => request<EmergencyView>('/emergency/alert', 'POST', { lang, for: responder }),
+  sampleReport: () => request<{ text: string }>('/reports/sample'),
+  previewReport: (text: string, lang: Lang, sample = false) => request<LabReport>('/reports/preview', 'POST', { text, lang, sample }),
+  impact: (people: number, lang: Lang) => request<ImpactView>(`/impact?people=${people}&lang=${lang}`),
+  explainReport: (text: string, lang: Lang, sample = false) => request<LabReport>('/reports/explain', 'POST', { text, lang, sample }),
+  explainReportPhoto: (image: string, lang: Lang) => request<LabReport>('/reports/explain', 'POST', { image, lang }),
+  report: (id: number, lang: Lang) => request<LabReport>(`/reports/${id}?lang=${lang}`),
+  reports: () => request<LabReportSummary[]>('/reports'),
+  deleteReport: (id: number) => request<void>(`/reports/${id}`, 'DELETE'),
+  caregiverView: (lang: Lang) => request<CaregiverView>(`/caregiver?lang=${lang}`),
+  addCaregiver: (c: { name: string; relation: string; phone: string }, lang: Lang) =>
+    request<CaregiverView>('/caregiver/people', 'POST', { ...c, lang }),
+  removeCaregiver: (id: number, lang: Lang) => request<CaregiverView>(`/caregiver/people/${id}?lang=${lang}`, 'DELETE'),
+  emergency: (note: string, lang: Lang) => request<CaregiverView>('/caregiver/emergency', 'POST', { note, lang }),
+  markAlertSeen: (id: number, lang: Lang) => request<CaregiverView>(`/caregiver/alerts/${id}/seen`, 'POST', { lang }),
+
+  phrases: () => request<{ phrases: Phrase[]; demoScript: string[] }>('/translate/phrases'),
+  explainTerms: (text: string, lang: Lang) => request<TermLookup>('/translate/terms/explain', 'POST', { text, lang }),
+  glossary: (lang: Lang) => request<Term[]>(`/translate/terms?lang=${lang}`),
+  visits: () => request<VisitSummary[]>('/consultations'),
+  visit: (id: number) => request<Visit>(`/consultations/${id}`),
+  startVisit: (doctorLang: Lang, patientLang: Lang) => request<Visit>('/consultations', 'POST', { doctorLang, patientLang }),
+  deleteVisit: (id: number) => request<void>(`/consultations/${id}`, 'DELETE'),
+  say: (id: number, speaker: Speaker, text: string) =>
+    request<Utterance>(`/consultations/${id}/utterances`, 'POST', { speaker, text }),
+  undo: (id: number) => request<void>(`/consultations/${id}/utterances/last`, 'DELETE'),
+  visitSummary: (id: number, lang: Lang) => request<VisitReport>(`/consultations/${id}/summary?lang=${lang}`),
+  writeAiSummary: (id: number, lang: Lang) => request<VisitReport>(`/consultations/${id}/summary/ai`, 'POST', { lang }),
+
+  exercises: (lang: Lang) => request<Exercise[]>(`/rehab/exercises?lang=${lang}`),
+  rehabSessions: (lang: Lang) => request<RehabHistory>(`/rehab/sessions?lang=${lang}`),
+  startRehab: (s: { exercise: string; targetReps: number; targetAngle: number; aspect: number; simulated: boolean; lang: Lang }) =>
+    request<RepState>('/rehab/start', 'POST', s),
+  rehabFrame: (p: string, t: number, lang: Lang) => request<RepState>('/rehab/frame', 'POST', { p, t: Math.round(t), lang }),
+  finishRehab: (lang: Lang) => request<RehabSessionRecord | null>('/rehab/finish', 'POST', { lang }),
+
+  garden: (lang: Lang, hour: number) => request<GardenState>(`/garden?lang=${lang}&hour=${hour}`),
+  gardenCheckIn: (emotion: Emotion, note: string, lang: Lang) => request<GardenState>('/garden/checkin', 'POST', { emotion, note, lang }),
+  gardenBreathe: (inhale: number, exhale: number, cycles: number, lang: Lang) =>
+    request<GardenState>('/garden/breathing', 'POST', { inhale, exhale, cycles, lang }),
+  reflectThought: (text: string, lang: Lang) => request<ThoughtReflection>('/garden/thought/reflect', 'POST', { text, lang }),
+  finishThought: (text: string, choice: 'KEEP' | 'DRIFT', reflected: boolean, lang: Lang) =>
+    request<GardenState>('/garden/thought', 'POST', { text, choice, reflected, lang }),
+  gardenChallenge: (lang: Lang) => request<GardenState>('/garden/challenge', 'POST', { lang }),
+  plantSeed: (kind: string, lang: Lang) => request<GardenState>('/garden/plant', 'POST', { kind, lang }),
+  waterPlant: (plant: number, lang: Lang) => request<GardenState>('/garden/water', 'POST', { plant, lang }),
+  unlockPlant: (kind: string, lang: Lang) => request<GardenState>('/garden/unlock', 'POST', { kind, lang }),
+  showDecoration: (key: string, shown: boolean, lang: Lang) => request<GardenState>('/garden/decoration', 'POST', { key, shown, lang }),
+  addMemory: (text: string, shape: MemoryShape, lang: Lang) => request<GardenState>('/garden/memories', 'POST', { text, shape, lang }),
+  keepsakes: () => request<Keepsake[]>('/garden/keepsakes'),
+  deleteKeepsake: (id: number) => request<Keepsake[]>(`/garden/keepsakes/${id}`, 'DELETE'),
+  journey: (lang: Lang) => request<Journey>(`/garden/journey?lang=${lang}`),
+  deleteGardenEntry: (id: number, lang: Lang) => request<Journey>(`/garden/entries/${id}?lang=${lang}`, 'DELETE'),
+}
+
+export interface Exercise {
+  key: string; name: string; howTo: string; joint: string
+  defaultRest: number; defaultTarget: number; minTarget: number; maxTarget: number; increases: boolean
+}
+export interface RepState {
+  exercise: string; phase: 'REST' | 'MOVING' | 'TARGET'; reps: number; targetReps: number; fastReps: number
+  partialReps: number; goalReached: boolean; angle: number | null; progress: number; best: number | null
+  rest: number; target: number; feedbackCode: string; feedback: string; visibleShare: number
+  formStatus: 'GOOD' | 'NEEDS_ADJUSTMENT' | 'NOT_VISIBLE'; formCode: string; formTip: string; goodFormPercent: number
+  joints: JointSet | null
+  reference: { main: 'knee' | 'hip' | 'shoulder'; rest: { knee: number; hip: number; shoulder: number }; target: { knee: number; hip: number; shoulder: number } }
+}
+export interface JointSet {
+  knee: number | null; hip: number | null; shoulder: number | null; leftKnee: number | null; rightKnee: number | null
+  leftHip: number | null; rightHip: number | null; leftShoulder: number | null; rightShoulder: number | null; trunkLean: number | null
+}
+export interface RehabSessionRecord {
+  id: number; exercise: string; exerciseName: string; startedAt: string; seconds: number; reps: number
+  targetReps: number; fastReps: number; partialReps: number; bestAngle: number | null; source: 'CAMERA' | 'SIMULATED'
+  goodFormPercent: number | null
+}
+export interface RehabHistory { thisWeek: number; weeklyGoal: number; sessions: RehabSessionRecord[] }
+
+export type Emotion = 'HAPPY' | 'CALM' | 'OKAY' | 'STRESSED' | 'SAD'
+export type MiloLook = 'HAPPY' | 'SAD' | 'CALM' | 'EXCITED' | 'SLEEPING'
+export type MemoryShape = 'STONE' | 'FLOWER' | 'LANTERN'
+export type PlantStage = 'SEED' | 'SPROUT' | 'GROWING' | 'BLOOM'
+export interface GardenEntry {
+  id: number; type: 'CHECKIN' | 'BREATHING' | 'THOUGHT' | 'CHALLENGE'; time: string; rewarded: boolean
+  emotion?: Emotion; emotionName?: string; note?: string
+  inhale?: number; exhale?: number; cycles?: number; seconds?: number
+  choice?: 'KEEP' | 'DRIFT'; reflected?: boolean; theme?: string; challenge?: string
+}
+export interface GardenPlant {
+  id: number; type: 'FLOWER' | 'TREE'; kind: string; name: string; slot: number; water: number; dropsToBloom: number
+  stage: PlantStage; stageName: string; bloomedOn: string | null
+}
+export interface PlantKindInfo { key: string; name: string; tree: boolean; tokenCost: number; minLevel: number; unlocked: boolean; levelReached: boolean }
+export interface Keepsake { id: number; type: 'MEMORY' | 'CLOUD'; shape: MemoryShape | 'CLOUD'; text: string; time: string }
+export interface GardenEvent {
+  moment: string; look: MiloLook; line: string; ai: boolean; seeds: number; drops: number; tokens: number
+  decoration: string | null; decorationName: string | null; bloomedPlant: number; plantedPlant: number
+  newLevel: number; newLevelName: string | null; support: boolean
+}
+export interface GardenState {
+  level: number; levelName: string; growth: number; levelStartsAt: number; nextLevelAt: number
+  seeds: number; drops: number; tokens: number; blooms: number
+  plants: GardenPlant[]; kinds: PlantKindInfo[]; freeFlowerSlots: boolean; freeTreeSlots: boolean
+  decorations: { key: string; name: string; shown: boolean }[]
+  keepsakes: Keepsake[]
+  today: {
+    checkIn: GardenEntry | null; needsSupport: boolean; breathingRewardsLeft: number; thoughtRewardsLeft: number
+    challenge: string; challengeDone: boolean
+  }
+  week: { done: number; goal: number; rewarded: boolean }
+  emotions: { key: Emotion; name: string }[]
+  milo: { moment: string; look: MiloLook; line: string }
+  event: GardenEvent | null
+}
+export interface ThoughtReflection {
+  crisis: boolean; theme: string; acknowledge: string; questions: string[]; balancedView: string | null; ai: string | null
+}
+export interface Journey {
+  days: { date: string; emotion: Emotion | null; emotionName: string | null; activities: number }[]
+  feelings: { key: Emotion; name: string; count: number }[]
+  totals: {
+    checkIns: number; breathing: number; breathingMinutes: number; thoughts: number; challenges: number; memories: number
+    clouds: number; blooms: number; plants: number; level: number; levelName: string; growth: number; nextLevelAt: number
+  }
+  thisWeek: { activities: number; checkIns: number; breathing: number; thoughts: number; challenges: number }
+  entries: GardenEntry[]
+}
+
+export type Speaker = 'DOCTOR' | 'PATIENT'
+export type TranslationMethod = 'PHRASEBOOK' | 'AI' | 'SAME' | 'NONE'
+export interface Phrase { id: string; side: Speaker; en: string; ms: string; zh: string; ta: string }
+export interface Term { term: string; plain: string }
+export interface TermLookup { terms: Term[]; aiExplanation: string | null; aiLive: boolean }
+export interface Utterance {
+  id: number; speaker: Speaker; fromLang: Lang; toLang: Lang
+  original: string; translated: string | null; method: TranslationMethod; time: string
+}
+export interface VisitSummary {
+  id: number; startedAt: string; title: string; doctorLang: Lang; patientLang: Lang; utteranceCount: number; preview: string | null
+}
+export interface Visit extends Omit<VisitSummary, 'preview'> { utterances: Utterance[] }
+export interface VisitReport {
+  consultationId: number; title: string; startedAt: string; utteranceCount: number; untranslatedCount: number
+  sections: { key: string; title: string; tip: string; items: { speaker: Speaker; text: string; original: string | null; method: TranslationMethod }[] }[]
+  terms: Term[]; aiLive: boolean; aiSummary: string | null
+}
+
+/** "08:30:00" -> "8:30 AM" */
+export function formatTime(t: string): string {
+  const [h, m] = t.split(':').map(Number)
+  const suffix = h >= 12 ? 'PM' : 'AM'
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${suffix}`
+}

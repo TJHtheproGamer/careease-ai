@@ -1,0 +1,24 @@
+# Secrets
+backend/config.txt
+.env
+
+# Backend build output, the real user's data and the demo profile's data (recreated on first start)
+backend/out/
+backend/data/
+backend/demo-data/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# IDE / OS
+.idea/
+.vscode/
+nbproject/
+*.iml
+.DS_Store
+Thumbs.db
+frontend/public/mediapipe/
+
+# TypeScript build cache
+frontend/tsconfig.tsbuildinfo

@@ -1,0 +1,341 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------- CareEase design tokens
+   Calm, warm and clear: soft teal for care, warm coral for human touch, deep navy text on a warm off-white.
+   Components only use these names (bg-surface, text-ink, ...), so Dark mode and High Contrast swap the whole
+   palette in one place. Status always pairs colour with an icon and words. */
+:root, .stage-light {
+  --canvas: #fbf8f4;       /* warm off-white */
+  --surface: #ffffff;
+  --surface-2: #f5f1eb;
+  --ink: #14213d;          /* deep navy */
+  --muted: #59647a;
+  --line: #ebe4da;
+  --brand: #0e7c6b;        /* soft teal (4.9:1 on white) */
+  --brand-strong: #0a6556;
+  --brand-soft: #e1f3ee;
+  --accent: #c4522f;       /* warm coral, text-safe */
+  --accent-soft: #fdece5;
+  --coral: #f2876b;        /* coral for fills and highlights */
+  --on-brand: #ffffff;
+  --warn: #935600;         /* amber: keep an eye */
+  --warn-soft: #fdf1d9;
+  --ok: #1d7448;           /* green: fine */
+  --ok-soft: #e3f3ea;
+  --danger: #b8262e;       /* red: urgent */
+  --danger-soft: #fce8e7;
+  --ring: #14213d;
+  --shadow: 0 1px 2px rgb(20 33 61 / 0.04), 0 10px 30px -16px rgb(20 33 61 / 0.18);
+  --shadow-lift: 0 2px 6px rgb(20 33 61 / 0.05), 0 22px 44px -20px rgb(20 33 61 / 0.30);
+  --hero: linear-gradient(135deg, #0b6d5e 0%, #12907c 55%, #3fae93 100%);
+  --glow-coral: rgb(242 135 107 / 0.45);
+
+  /* soft colour tones for icons and tiles (they adapt to dark mode) */
+  --tone-teal-bg: #e1f3ee;  --tone-teal-fg: #0b6b5c;
+  --tone-mint-bg: #e6f6e9;  --tone-mint-fg: #23704a;
+  --tone-sky-bg: #e4f1fb;   --tone-sky-fg: #1b5f93;
+  --tone-coral-bg: #fdece5; --tone-coral-fg: #b2462a;
+  --tone-amber-bg: #fdf1d9; --tone-amber-fg: #8a5200;
+  --tone-rose-bg: #fce9ef;  --tone-rose-fg: #a3365c;
+  --tone-navy-bg: #e8ecf5;  --tone-navy-fg: #2b3d66;
+}
+
+html.dark, .stage {
+  --canvas: #0b1220;
+  --surface: #17202f;
+  --surface-2: #1e2939;
+  --ink: #eef2f7;
+  --muted: #a8b3c4;
+  --line: #2a3648;
+  --brand: #4fc9b1;        /* mint, bright enough on dark */
+  --brand-strong: #6fd8c3;
+  --brand-soft: #16362f;
+  --accent: #ff9f84;
+  --accent-soft: #3a2420;
+  --coral: #ff9f84;
+  --on-brand: #06201b;     /* dark text on mint buttons */
+  --warn: #f2bc5b;
+  --warn-soft: #3a2d13;
+  --ok: #6fd49d;
+  --ok-soft: #153526;
+  --danger: #ff8a85;
+  --danger-soft: #3e1d1f;
+  --ring: #ffd2b8;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.35), 0 24px 48px -20px rgb(0 0 0 / 0.7);
+  --hero: linear-gradient(135deg, #0b4d44 0%, #0f6a5c 55%, #1b7f6c 100%);
+  --glow-coral: rgb(255 159 132 / 0.25);
+  --tone-teal-bg: #16362f;  --tone-teal-fg: #7fe0cc;
+  --tone-mint-bg: #173a27;  --tone-mint-fg: #8fe0b2;
+  --tone-sky-bg: #172f45;   --tone-sky-fg: #8cc6f2;
+  --tone-coral-bg: #3a2420; --tone-coral-fg: #ffb39e;
+  --tone-amber-bg: #3a2d13; --tone-amber-fg: #f5c870;
+  --tone-rose-bg: #3a1d29;  --tone-rose-fg: #f5a3c0;
+  --tone-navy-bg: #222f45;  --tone-navy-fg: #b8c6e6;
+  color-scheme: dark;
+}
+/* filled brand / red buttons keep readable text in dark mode */
+html.dark .bg-brand.text-white, html.dark .bg-brand .text-white,
+.stage .bg-brand.text-white, .stage .bg-brand .text-white { color: var(--on-brand); }
+.stage-light .bg-brand.text-white, .stage-light .bg-brand .text-white { color: #ffffff; }
+html.dark .bg-danger.text-white { color: #2a0a0c; }
+html.dark .bg-accent.text-white { color: #2a0f08; }
+
+html.contrast {
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --ink: #000000;
+  --muted: #1f1f1f;
+  --line: #000000;
+  --brand: #004d47;
+  --brand-strong: #00332f;
+  --brand-soft: #ffffff;
+  --accent: #8a2a00;
+  --accent-soft: #ffffff;
+  --coral: #8a2a00;
+  --on-brand: #ffffff;
+  --warn: #6b3000;
+  --ok: #0a5c26;
+  --danger: #8a0000;
+  --ring: #000000;
+  --shadow: none;
+  --shadow-lift: none;
+  --hero: #004d47;
+  --tone-teal-bg: #ffffff; --tone-teal-fg: #004d47; --tone-mint-bg: #ffffff; --tone-mint-fg: #0a5c26;
+  --tone-sky-bg: #ffffff; --tone-sky-fg: #003a80; --tone-coral-bg: #ffffff; --tone-coral-fg: #8a2a00;
+  --tone-amber-bg: #ffffff; --tone-amber-fg: #6b3000; --tone-rose-bg: #ffffff; --tone-rose-fg: #7a0036;
+  --tone-navy-bg: #ffffff; --tone-navy-fg: #000000;
+  color-scheme: light;
+}
+html.contrast .card { border-width: 2px; }
+html.contrast [class*="tone-"] { outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* Elderly Mode: everything is rem-based, so raising the root size scales text, spacing and targets. */
+html.elderly { font-size: 120%; }
+
+/* grid items may shrink below their content width, so long words never push the page sideways on phones */
+.grid > * { min-width: 0; }
+
+@media (min-width: 1024px) { html.elderly { font-size: 128%; } }
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-coral: var(--coral);
+  --color-on-brand: var(--on-brand);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --shadow-card: var(--shadow);
+  --shadow-lift: var(--shadow-lift);
+  --font-sans: "DM Sans", "Inter", "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Sans SC", "Noto Sans Tamil", "Microsoft YaHei", "Nirmala UI", sans-serif;
+}
+
+body {
+  background:
+    radial-gradient(900px 420px at 0% -5%, rgb(14 124 107 / 0.07), transparent 60%),
+    radial-gradient(700px 380px at 100% 0%, rgb(242 135 107 / 0.08), transparent 60%),
+    var(--canvas);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+html.contrast body { background: var(--canvas); }
+
+h1, h2, h3 { letter-spacing: -0.02em; line-height: 1.2; }
+
+/* soft colour tones for icon tiles */
+.tone-teal { background: var(--tone-teal-bg); color: var(--tone-teal-fg); }
+.tone-mint { background: var(--tone-mint-bg); color: var(--tone-mint-fg); }
+.tone-sky { background: var(--tone-sky-bg); color: var(--tone-sky-fg); }
+.tone-coral { background: var(--tone-coral-bg); color: var(--tone-coral-fg); }
+.tone-amber { background: var(--tone-amber-bg); color: var(--tone-amber-fg); }
+.tone-rose { background: var(--tone-rose-bg); color: var(--tone-rose-fg); }
+.tone-navy { background: var(--tone-navy-bg); color: var(--tone-navy-fg); }
+
+/* shared look: the calm hero panel and cards that lift a little on hover */
+.bg-hero { background: var(--hero); }
+.hero-glow { position: absolute; border-radius: 999px; filter: blur(40px); background: var(--glow-coral); pointer-events: none; }
+.lift { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+html.contrast .lift:hover, html.reduce-motion .lift:hover { transform: none; }
+.text-gradient { background: linear-gradient(90deg, var(--brand), var(--coral)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html.contrast .text-gradient { background: none; color: var(--brand); }
+.dot-grid { background-image: radial-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px); background-size: 18px 18px; }
+
+/* Ease, the assistant's small living presence: a gentle breath, faster while thinking */
+@keyframes ease-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes ease-ring { 0% { transform: scale(0.9); opacity: 0.55; } 100% { transform: scale(1.5); opacity: 0; } }
+.ease-breathe { animation: ease-breathe 4s ease-in-out infinite; }
+.ease-thinking .ease-breathe { animation-duration: 1.2s; }
+.ease-ring { animation: ease-ring 2.4s ease-out infinite; }
+@keyframes typing-dot { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.typing-dot { animation: typing-dot 1.2s infinite; }
+@keyframes scan-line { 0% { top: 6%; } 100% { top: 90%; } }
+.scan-line { animation: scan-line 1.6s ease-in-out infinite alternate; }
+html.reduce-motion .ease-breathe, html.reduce-motion .ease-ring, html.reduce-motion .typing-dot, html.reduce-motion .scan-line { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ---------------------------------------------------------------- Stage: hero, live demo and impact
+   Dark by default for the projector, light on request. One vivid teal, one warm coral, a slow blue for depth.
+   Every effect is decoration only: if it fails or motion is reduced, the content is all still there. */
+.stage { background: var(--canvas); color: var(--ink); color-scheme: dark; }
+.stage-light { background: var(--canvas); color: var(--ink); color-scheme: light; }
+.font-display { font-family: "Sora", "DM Sans", system-ui, sans-serif; letter-spacing: -0.03em; }
+.mesh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.mesh span { position: absolute; border-radius: 999px; filter: blur(72px); will-change: transform; }
+.mesh .m1 { width: 44vw; height: 44vw; left: -10vw; top: -14vw; background: #0e9f87; opacity: 0.5; animation: mesh-a 18s ease-in-out infinite alternate; }
+.mesh .m2 { width: 32vw; height: 32vw; right: -8vw; top: 6vw; background: #f2876b; opacity: 0.32; animation: mesh-b 22s ease-in-out infinite alternate; }
+.mesh .m3 { width: 30vw; height: 30vw; left: 32vw; bottom: -16vw; background: #1b6fa8; opacity: 0.32; animation: mesh-a 26s ease-in-out infinite alternate-reverse; }
+.stage-light .mesh span { opacity: 0.18; }
+@keyframes mesh-a { to { transform: translate(8vw, 6vw) scale(1.15); } }
+@keyframes mesh-b { to { transform: translate(-10vw, 8vw) scale(0.9); } }
+.glass {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: var(--shadow-lift);
+}
+.glow-btn { box-shadow: 0 0 0 1px rgb(79 201 177 / 0.45), 0 10px 40px -8px rgb(79 201 177 / 0.65); transition: transform 0.18s ease, box-shadow 0.18s ease; }
+.glow-btn:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgb(79 201 177 / 0.7), 0 16px 52px -6px rgb(79 201 177 / 0.85); }
+.glow-btn:active, .press:active { transform: translateY(1px) scale(0.98); }
+.press { transition: transform 0.12s ease; }
+.orb {
+  border-radius: 999px;
+  background: radial-gradient(circle at 34% 28%, #c8fff3 0%, #4fc9b1 34%, #0e7c6b 70%, #0b4d44 100%);
+  box-shadow: 0 0 60px rgb(79 201 177 / 0.5), inset 0 -10px 30px rgb(0 0 0 / 0.25);
+  animation: orb-pulse 1.6s ease-in-out infinite;
+}
+@keyframes orb-pulse { 50% { transform: scale(1.07); box-shadow: 0 0 96px rgb(79 201 177 / 0.75), inset 0 -10px 30px rgb(0 0 0 / 0.25); } }
+.orb-ring { position: absolute; inset: 0; border-radius: 999px; border: 2px solid rgb(79 201 177 / 0.5); animation: ease-ring 1.8s ease-out infinite; }
+.wave { display: inline-flex; align-items: center; gap: 3px; height: 28px; }
+.wave span { width: 4px; height: 6px; border-radius: 4px; background: var(--brand); animation: wave 1s ease-in-out infinite; }
+@keyframes wave { 0%, 100% { height: 6px; } 50% { height: 26px; } }
+.shimmer {
+  background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--surface-2) 80%, var(--ink)) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%; animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+.mark { background-image: linear-gradient(transparent 58%, color-mix(in srgb, var(--coral) 40%, transparent) 58%); background-repeat: no-repeat; background-size: 0% 100%; animation: mark-in 0.7s ease-out forwards; }
+@keyframes mark-in { to { background-size: 100% 100%; } }
+html.reduce-motion .mesh span, html.reduce-motion .orb, html.reduce-motion .orb-ring, html.reduce-motion .wave span, html.reduce-motion .shimmer { animation: none; }
+html.reduce-motion .mark { animation: none; background-size: 100% 100%; }
+@media (prefers-reduced-motion: reduce) { .mark { background-size: 100% 100%; } }
+
+/* ---------------------------------------------------------------- MindGarden (cozy game look) */
+@layer components {
+.mg-root {
+  font-family: "Nunito", "Quicksand", var(--font-sans);
+  color: #3b3355;
+  background:
+    radial-gradient(1200px 500px at 10% -10%, #fdf1f6 0%, transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, #eef8ec 0%, transparent 55%),
+    linear-gradient(180deg, #fffaf1 0%, #f5f9f0 100%);
+}
+.mg-card {
+  border-radius: 1.75rem;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 0 rgba(91, 63, 153, 0.06), 0 18px 40px -24px rgba(59, 51, 85, 0.35);
+}
+.mg-scene {
+  border-radius: 2rem;
+  box-shadow: 0 30px 60px -30px rgba(47, 107, 60, 0.45), inset 0 0 0 4px rgba(255, 255, 255, 0.7);
+}
+.mg-glass {
+  border-radius: 1.25rem;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px -14px rgba(59, 51, 85, 0.45);
+}
+.mg-pill {
+  display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem;
+  padding: 0.35rem 0.85rem; border-radius: 999px; color: #3b3355;
+  background: rgba(255, 255, 255, 0.85); box-shadow: 0 6px 18px -12px rgba(59, 51, 85, 0.5);
+}
+.mg-bubble {
+  border-radius: 1.5rem; padding: 0.85rem 1.1rem; color: #3b3355;
+  background: #ffffff; box-shadow: 0 14px 30px -18px rgba(59, 51, 85, 0.55);
+}
+.mg-bubble-tail {
+  position: absolute; bottom: -9px; left: 1.5rem; width: 18px; height: 18px;
+  background: #ffffff; transform: rotate(45deg); border-radius: 3px;
+}
+.mg-btn, .mg-btn-soft, .mg-btn-glass, .mg-choice {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 800;
+  border-radius: 999px; min-height: 3rem; padding: 0.6rem 1.4rem; transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.mg-btn { color: #fff; background: linear-gradient(180deg, #7cc59a, #5aa97c); box-shadow: 0 4px 0 #468a63, 0 12px 24px -12px rgba(47, 107, 60, 0.8); }
+.mg-btn:hover:not(:disabled) { transform: translateY(-2px); }
+.mg-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #468a63; }
+.mg-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.mg-btn-soft { color: #5b3f99; background: #f3eefb; min-height: 2.75rem; padding: 0.45rem 1rem; }
+.mg-btn-glass { color: #fff; background: rgba(255, 255, 255, 0.18); border: 2px solid rgba(255, 255, 255, 0.45); }
+.mg-choice { border-radius: 1.5rem; min-height: 4rem; font-size: 1.05rem; box-shadow: 0 10px 24px -16px rgba(59, 51, 85, 0.6); }
+.mg-choice:hover { transform: translateY(-3px); }
+.mg-nav {
+  border-radius: 1.5rem; padding: 0.35rem; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px);
+  box-shadow: 0 14px 40px -16px rgba(59, 51, 85, 0.5), 0 0 0 1px rgba(91, 63, 153, 0.06);
+}
+.mg-toast {
+  border-radius: 1.5rem; padding: 0.8rem 1.4rem; text-align: center; color: #3b3355;
+  background: linear-gradient(135deg, #fffbe6, #ffeef5); box-shadow: 0 20px 40px -18px rgba(91, 63, 153, 0.6), 0 0 0 3px #fff;
+}
+.mg-night { background: linear-gradient(180deg, #1d2552 0%, #3f4a8a 70%, #6d6aa8 100%); }
+.mg-rain { background: linear-gradient(180deg, #17204a 0%, #26346e 60%, #3c4a86 100%); }
+.mg-drop {
+  position: absolute; top: -20px; width: 2px; height: 18px; border-radius: 2px;
+  background: linear-gradient(180deg, transparent, rgba(190, 210, 255, 0.75));
+  animation: mg-fall linear infinite;
+}
+@keyframes mg-fall { to { transform: translateY(480px); } }
+.mg-thought-cloud {
+  border-radius: 999px 999px 999px 999px / 70% 70% 60% 60%;
+  background: radial-gradient(circle at 30% 30%, #ffffff, #e9e4fb);
+  box-shadow: 0 0 40px 6px rgba(233, 228, 251, 0.45);
+}
+.mg-thought-cloud::before, .mg-thought-cloud::after {
+    content: ""; position: absolute; z-index: -1; border-radius: 999px; background: inherit;
+  }
+  .mg-thought-cloud::before { width: 42%; height: 70%; left: 14%; top: -30%; }
+  .mg-thought-cloud::after { width: 32%; height: 58%; right: 16%; top: -22%; }
+  .mg-thought-cloud { isolation: isolate; }
+  svg [role="button"]:focus { outline: none; }
+  svg [role="button"]:focus-visible { outline: 3px solid #7c5cc4; outline-offset: 2px; }
+  .mg-book {
+  border-radius: 1.75rem; padding: 1.5rem;
+  background: linear-gradient(90deg, #f6efe2 0, #fffaf0 3%, #fffdf7 50%, #fffaf0 97%, #f6efe2 100%);
+  box-shadow: 0 2px 0 #eadfc8, 0 24px 50px -30px rgba(122, 90, 40, 0.5);
+}
+}
+
+/* High contrast: stronger text and edges for the game panels */
+html.contrast .mg-root { background: #ffffff; color: #000; }
+html.contrast .mg-card, html.contrast .mg-glass, html.contrast .mg-pill, html.contrast .mg-bubble, html.contrast .mg-nav { border: 2px solid #000; background: #fff; color: #000; }
+html.contrast .mg-btn { background: #14532d; box-shadow: none; }
+
+/* The app's own "reduce motion" setting stops CSS animations too (framer-motion follows MotionConfig) */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation: none !important; transition-duration: 0.01ms !important; }

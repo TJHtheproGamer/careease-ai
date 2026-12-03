@@ -1,0 +1,705 @@
+package careease;
+
+import careease.assistant.AssistantReply;
+import careease.care.Clinic;
+import careease.model.Appointment;
+import careease.core.CareEaseSystem;
+import careease.core.DemoData;
+import careease.core.DoseEntry;
+import careease.exception.CareEaseException;
+import careease.exception.InvalidInputException;
+import careease.exception.NotFoundException;
+import careease.garden.*;
+import careease.store.GardenPlot;
+import careease.exception.NotEnoughResourcesException;
+import careease.rehab.MarchingKneeLift;
+import careease.rehab.ChairSquat;
+import careease.report.LabReport;
+import careease.report.LabReportParser;
+import careease.report.LabResult;
+import careease.exception.UnreadableReportException;
+import careease.rehab.FormCheck;
+import careease.rehab.JointAngles;
+import careease.rehab.Pose;
+import careease.rehab.RehabSession;
+import careease.rehab.RepCounter;
+import careease.rehab.SitToStand;
+import careease.translate.Consultation;
+import careease.translate.TermLookup;
+import careease.translate.Utterance;
+import careease.exception.UnknownCommandException;
+import careease.exception.UnreadablePrescriptionException;
+import careease.model.Lang;
+import careease.rx.PrescriptionItem;
+import careease.rx.PrescriptionParser;
+import careease.util.TextFile;
+
+import java.io.File;
+
+/** Plain-Java checks of the main business rules. Run: .\run.ps1 -Test */
+public class SelfTest {
+    private static int passed;
+    private static int failed;
+
+    public static void main(String[] args) throws Exception {
+        parserTests();
+        systemTests();
+        translateTests();
+        rehabAndGardenTests();
+        careTests();
+        emergencyAndTwinTests();
+        reportTests();
+        realUserTests();
+        triageTests();
+        impactTests();
+        System.out.println();
+        System.out.println(passed + " passed, " + failed + " failed");
+        if (failed > 0) {
+            System.exit(1);
+        }
+    }
+
+    private static void parserTests() throws Exception {
+        PrescriptionParser.Result r = new PrescriptionParser().parse(DemoData.SAMPLE_PRESCRIPTION);
+        check("sample has 5 medicines", r.itemCount == 5);
+        check("clinic line kept as other text", r.otherText.contains("CareEase Demo Clinic"));
+
+        PrescriptionItem metformin = r.items[0];
+        check("Metformin name", metformin.getName().equals("Metformin"));
+        check("Metformin twice daily", "BD".equals(metformin.getRule().code()));
+        check("Metformin simple English", "Take 1 tablet after breakfast and 1 tablet after dinner.".equals(metformin.simplified(Lang.EN)));
+        check("Metformin simple Chinese", "早餐后服用1片，晚餐后服用1片。".equals(metformin.simplified(Lang.ZH)));
+        check("Metformin simple Malay", metformin.simplified(Lang.MS).startsWith("Ambil 1 biji tablet selepas sarapan"));
+        check("Metformin is clear", metformin.isClear());
+
+        PrescriptionItem amlodipine = r.items[1];
+        check("Amlodipine once in the morning", "Take 1 tablet in the morning.".equals(amlodipine.simplified(Lang.EN)));
+
+        PrescriptionItem paracetamol = r.items[2];
+        check("Paracetamol as needed", "PRN".equals(paracetamol.getRule().code()));
+        check("Paracetamol 2 tablets", paracetamol.simplified(Lang.EN).equals("Take 2 tablets only when you need it."));
+        check("Paracetamol flags missing maximum", !paracetamol.isClear());
+
+        PrescriptionItem omeprazole = r.items[3];
+        check("Omeprazole before breakfast for 14 days",
+                "Take 1 capsule before breakfast. Keep doing this for 14 days.".equals(omeprazole.simplified(Lang.EN)));
+
+        PrescriptionItem atorvastatin = r.items[4];
+        check("Unreadable line is not guessed", atorvastatin.simplified(Lang.EN) == null);
+        check("Unreadable line is flagged", atorvastatin.getFlagCount() >= 2);
+
+        check("strength is not read as the dose",
+                new PrescriptionParser().parse("Panadol 500mg twice daily").items[0].getFlagCount() == 1);
+
+        try {
+            new PrescriptionParser().parse("Hello doctor, thank you");
+            check("text without medicine is rejected", false);
+        } catch (UnreadablePrescriptionException e) {
+            check("text without medicine is rejected", true);
+        }
+
+        String tricky = "line one | with pipe\nline two \\ backslash";
+        check("text file encoding round trip", TextFile.decode(TextFile.encode(tricky)).equals(tricky));
+    }
+
+    /** Real-user mode: nothing fictional, a set-up step for the name, and everything still saved and reloaded. */
+    private static void realUserTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-real-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        s.load();
+        check("real mode is not demo", !s.isDemo());
+        check("real user must set up a name first", s.needsSetup());
+        check("real user starts with no medicines", s.getMedications().size() == 0);
+        check("real user starts with no appointments", s.getAppointments().size() == 0);
+        check("real user has no fictional caregiver", s.getCaregivers().size() == 0);
+        check("real user has an empty activity feed", s.getActivities().size() == 0);
+        check("real garden starts empty at level 1",
+                s.getPlot().plantCount() == 0 && s.getPlot().getGrowth() == 0 && Garden.level(s.getPlot()) == 1);
+        check("real user has no sample memory", s.getKeepsakes().size() == 0 && s.getJournal().size() == 0);
+        check("profile, garden and caregiver files are created", new File(dir, "profile.txt").exists()
+                && new File(dir, "garden.txt").exists() && new File(dir, "caregivers.txt").exists());
+        expectInvalid("set-up name cannot be blank", () -> s.rename("   "));
+        s.rename("Aisyah");
+        check("set-up still needs the privacy consent", s.needsSetup());
+        s.giveConsent();
+        check("name + consent finish set-up", !s.needsSetup());
+        s.updateLookAndPrivacy(true, false);
+        check("AI privacy switch turns AI off", !s.getAi().isAllowed() && !s.getAi().isLive());
+        s.gardenCheckIn("CALM", "", Lang.EN);
+
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        again.load();
+        check("real user's name reloaded, set-up done", again.getProfile().getDisplayName().equals("Aisyah") && !again.needsSetup());
+        check("real user's first check-in reloaded", again.getJournal().size() == 1 && again.getPlot().getSeeds() == 1);
+        check("real user still has no demo medicines after restart", again.getMedications().size() == 0);
+        check("dark mode and AI switch reloaded", again.getProfile().isDarkMode() && !again.getAi().isAllowed());
+        check("consent date reloaded", !again.getProfile().getConsentedOn().isEmpty());
+    }
+
+    /** Triage: fixed safety rules, most urgent level wins, always with reasons, never a diagnosis. */
+    private static void triageTests() throws Exception {
+        careease.care.Triage.Result r = careease.care.Triage.assess(new String[]{"COUGH", "CHEST_PAIN"}, 0, false, Lang.EN);
+        check("triage: chest pain means get help now", r.getLevel().key().equals("EMERGENCY") && r.getLevel().colour().equals("RED"));
+        check("triage: emergency explains why", r.getReasonCount() >= 1 && r.getReason(0).contains("Chest pain"));
+        r = careease.care.Triage.assess(new String[]{"COUGH"}, 1, false, Lang.EN);
+        check("triage: a new cough is keep an eye on it", r.getLevel().key().equals("WATCH") && r.getLevel().colour().equals("GREEN"));
+        r = careease.care.Triage.assess(new String[]{"COUGH"}, 4, false, Lang.EN);
+        check("triage: lasting 3+ days means see a doctor", r.getLevel().key().equals("SEE_DOCTOR") && r.getReason(0).contains("4 days"));
+        r = careease.care.Triage.assess(new String[]{"HEADACHE"}, 0, true, Lang.EN);
+        check("triage: getting worse means see a doctor", r.getLevel().key().equals("SEE_DOCTOR"));
+        r = careease.care.Triage.assess(new String[]{"FEVER", "VOMITING"}, 0, false, Lang.EN);
+        check("triage: fever with vomiting means see a doctor", r.getLevel().key().equals("SEE_DOCTOR"));
+        r = careease.care.Triage.assess(new String[]{"FALL"}, 0, false, Lang.ZH);
+        check("triage: answer in Chinese", r.getLevel().title(Lang.ZH).equals("请尽快看医生"));
+        expectInvalid("triage: needs a symptom", () -> careease.care.Triage.assess(new String[0], 0, false, Lang.EN));
+        expectInvalid("triage: unknown symptom rejected", () -> careease.care.Triage.assess(new String[]{"MAGIC"}, 0, false, Lang.EN));
+        expectInvalid("triage: days limited to 30", () -> careease.care.Triage.assess(new String[]{"COUGH"}, 99, false, Lang.EN));
+        check("triage: polymorphic levels", careease.care.TriageLevel.byKey("EMERGENCY").rank() > careease.care.TriageLevel.byKey("WATCH").rank());
+    }
+
+    private static void impactTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-impact-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+        int before = s.getLabReports().size();
+        careease.report.LabReport r = s.previewReport(careease.core.DemoData.SAMPLE_LAB_REPORT, Lang.EN);
+        check("preview: sample report is read", r.getCount() > 0 && r.getId() == 0);
+        check("preview: nothing is saved", s.getLabReports().size() == before);
+        expectInvalid("preview: empty text rejected", () -> s.previewReport("  ", Lang.EN));
+        String json = careease.impact.Impact.json(s, 10000, Lang.EN);
+        check("impact: reports projection uses the stated assumption", json.contains("\"projected\":40000"));
+        check("impact: time saved for 10000 people", json.contains("\"projected\":23333"));
+        check("impact: labelled as an estimate", json.contains("Projected estimate"));
+        check("impact: yours is the real reminder count", careease.impact.Impact.metric(2).yours(s) > 0
+                && careease.impact.Impact.metric(1).yours(s) == before);
+        check("impact: polymorphic metrics", careease.impact.Impact.metricCount() == 3
+                && !careease.impact.Impact.metric(0).unit(Lang.MS).equals(careease.impact.Impact.metric(0).unit(Lang.EN)));
+        expectInvalid("impact: too few people rejected", () -> careease.impact.Impact.json(s, 5, Lang.EN));
+    }
+
+    private static void systemTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-selftest-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+        check("first start creates demo profile", s.getProfile().getDisplayName().equals("Mdm. Lim"));
+        check("demo has 3 medicines", s.getMedications().size() == 3);
+        check("AI is in demo mode without a key", !s.getAi().isLive());
+
+        expectInvalid("empty name rejected", () -> s.addMedication(" ", "", "", new String[]{"08:00"}, null, 1, "MANUAL"));
+        expectInvalid("bad time rejected", () -> s.addMedication("Aspirin", "", "", new String[]{"25:99"}, null, 1, "MANUAL"));
+        expectInvalid("duplicate time rejected",
+                () -> s.addMedication("Aspirin", "", "", new String[]{"08:00", "08:00"}, null, 2, "MANUAL"));
+        expectInvalid("no time rejected", () -> s.addMedication("Aspirin", "", "", new String[0], null, 0, "MANUAL"));
+
+        s.addMedication("Aspirin", "100 mg", "After breakfast", new String[]{"21:00", "07:00"}, new String[]{"Night", "Morning"}, 2, "MANUAL");
+        DoseEntry[] schedule = s.todaySchedule();
+        check("schedule has 6 doses", schedule.length == 6);
+        boolean sorted = true;
+        for (int i = 1; i < schedule.length; i++) {
+            sorted &= !schedule[i - 1].getReminder().getTime().isAfter(schedule[i].getReminder().getTime());
+        }
+        check("schedule sorted by time", sorted);
+
+        int firstId = schedule[0].getReminder().getId();
+        check("mark taken", s.markTaken(firstId, true).isTaken());
+
+        s.scanText(DemoData.SAMPLE_PRESCRIPTION, "SAMPLE", Lang.EN);
+
+        // reload everything from the text files
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again.load();
+        check("medicines reloaded from file", again.getMedications().size() == 4);
+        check("taken status reloaded from file", again.todaySchedule()[0].isTaken());
+        check("prescription reloaded from file", again.latestPrescription() != null && again.latestPrescription().getItemCount() == 5);
+        check("next appointment reloaded", again.nextAppointment() != null);
+
+        AssistantReply a = again.ask("I took my medicine", Lang.EN);
+        check("voice: took medicine", a.getIntent().equals("MARK_TAKEN"));
+        check("voice: reminders", again.ask("show my medication reminders", Lang.EN).getIntent().equals("SHOW_REMINDERS"));
+        check("voice: Chinese appointment", again.ask("我的预约", Lang.ZH).getIntent().equals("APPOINTMENT"));
+        check("voice: Malay prescription", again.ask("terangkan preskripsi saya", Lang.MS).getIntent().equals("EXPLAIN_PRESCRIPTION"));
+        try {
+            again.ask("purple elephants", Lang.EN);
+            check("voice: unknown sentence", false);
+        } catch (UnknownCommandException e) {
+            check("voice: unknown sentence", true);
+        }
+    }
+
+    private static void translateTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-translate-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+        Consultation c = s.startConsultation("en", "zh");
+        Utterance hello = s.say(c.getId(), "DOCTOR", "hello, how can I help you today");
+        check("translate: phrasebook ignores case and punctuation", "PHRASEBOOK".equals(hello.getMethod()));
+        check("translate: doctor English -> patient Chinese", "您好，今天有什么可以帮您？".equals(hello.getTranslated()));
+        Utterance reply = s.say(c.getId(), "PATIENT", "我觉得头晕。");
+        check("translate: patient Chinese -> doctor English", "I feel dizzy.".equals(reply.getTranslated()));
+        Utterance unknown = s.say(c.getId(), "DOCTOR", "Take Amlodipine 5mg every morning.");
+        check("translate: unknown sentence is not guessed in demo mode",
+                "NONE".equals(unknown.getMethod()) && unknown.getTranslated() == null);
+        s.say(c.getId(), "DOCTOR", "If you feel chest pain or have trouble breathing, go to the emergency department immediately.");
+        s.say(c.getId(), "PATIENT", "When should I come back?");
+        s.say(c.getId(), "DOCTOR", "Do you have any allergies to medicine?");
+        int[] sections = s.getSummarizer().sort(c);
+        check("summary: greeting is a doctor note", "NOTES".equals(s.getSummarizer().sectionKey(sections[0])));
+        check("summary: patient symptom is kept", "YOU_SAID".equals(s.getSummarizer().sectionKey(sections[1])));
+        check("summary: 5mg line goes to medicines", "MEDICINE".equals(s.getSummarizer().sectionKey(sections[2])));
+        check("summary: emergency line is a warning", "WARNING".equals(s.getSummarizer().sectionKey(sections[3])));
+        check("summary: come back goes to next visit", "FOLLOW_UP".equals(s.getSummarizer().sectionKey(sections[4])));
+        check("summary: doctor's question is left out", sections[5] == -1);
+        expectInvalid("translate: empty sentence rejected", () -> s.say(c.getId(), "PATIENT", "  "));
+        expectInvalid("translate: unknown speaker rejected", () -> s.say(c.getId(), "NURSE", "Hello"));
+        expectInvalid("translate: unknown language rejected", () -> s.startConsultation("en", "fr"));
+        try {
+            s.say(999, "DOCTOR", "Hello");
+            check("translate: missing visit throws NotFoundException", false);
+        } catch (NotFoundException e) {
+            check("translate: missing visit throws NotFoundException", true);
+        }
+        TermLookup terms = s.explainTerms("Your HbA1c and 血压 are fine, no overdose", Lang.MS);
+        check("terms: finds HbA1c and Chinese alias, not 'dose' inside 'overdose'", terms.getCount() == 2);
+        s.undoLast(c.getId());
+
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again.load();
+        Consultation reloaded = again.findConsultation(c.getId());
+        check("translate: visit reloaded from consultations.txt with 5 sentences after undo", reloaded.size() == 5);
+        check("translate: unicode text survives the file", "我觉得头晕。".equals(reloaded.get(1).getOriginal()));
+        check("translate: untranslated stays untranslated after reload", reloaded.get(2).getTranslated() == null);
+    }
+
+    /** A side-on body with the knee bent to the given angle (hip above knee, everything visible). */
+    private static String kneePose(double kneeDegrees, double visibility) {
+        double r = Math.toRadians(kneeDegrees);
+        String hip = "0.5,0.5," + visibility;
+        String knee = "0.5,0.7," + visibility;
+        String ankle = (0.5 + 0.2 * Math.sin(r)) + "," + (0.7 - 0.2 * Math.cos(r)) + "," + visibility;
+        String shoulder = "0.5,0.2," + visibility;
+        String elbow = "0.5,0.35," + visibility;
+        // order: shoulders, elbows, hips, knees, ankles (left then right)
+        return shoulder + ";" + shoulder + ";" + elbow + ";" + elbow + ";" + hip + ";" + hip + ";" + knee + ";" + knee
+                + ";" + ankle + ";" + ankle;
+    }
+
+    private static void rehabAndGardenTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-mind-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+
+        Pose straight = Pose.parse(kneePose(170, 0.9), 1);
+        check("rehab: knee angle measured from body points",
+                Math.abs(new SitToStand().measure(straight) - 170) < 0.5);
+        check("rehab: hidden body gives no angle", Double.isNaN(new SitToStand().measure(Pose.parse(kneePose(170, 0.1), 1))));
+
+        RepCounter c = s.startRehab("SIT_TO_STAND", 2, 160, 1, true);
+        s.rehabFrame(kneePose(90, 0.9), 0);
+        s.rehabFrame(kneePose(130, 0.9), 700);
+        s.rehabFrame(kneePose(168, 0.9), 1500);
+        s.rehabFrame(kneePose(95, 0.9), 2600);
+        check("rehab: sit-stand-sit counts one rep", c.getReps() == 1 && c.getFastReps() == 0);
+        s.rehabFrame(kneePose(140, 0.9), 3200);
+        s.rehabFrame(kneePose(100, 0.9), 3800);
+        check("rehab: turning back early is a partial rep, not counted", c.getReps() == 1 && c.getPartialReps() == 1);
+        s.rehabFrame(kneePose(170, 0.9), 4000);
+        s.rehabFrame(kneePose(90, 0.9), 4400);
+        check("rehab: a rep under 1.2 s counts but gets a slow-down tip", c.getReps() == 2 && c.getFastReps() == 1);
+        expectInvalid("rehab: broken body points rejected", () -> s.rehabFrame("1,2,3;oops", 5000));
+        RehabSession saved = s.finishRehab();
+        check("rehab: finished practice is saved", saved != null && saved.getReps() == 2 && "SIMULATED".equals(saved.getSource()));
+        expectInvalid("rehab: target outside the safe range rejected", () -> s.startRehab("SIT_TO_STAND", 10, 100, 1, false));
+        expectInvalid("rehab: unknown exercise rejected", () -> s.startRehab("JUMPING", 10, 150, 1, false));
+        expectInvalid("rehab: 0 target reps rejected", () -> s.startRehab("ARM_RAISE", 0, 140, 1, false));
+        check("rehab: knee lift counts toward a smaller angle", new MarchingKneeLift().atTarget(110, 125)
+                && !new MarchingKneeLift().atTarget(150, 125));
+
+        // ---- MindGarden: starter garden, rewards, Rainy Thoughts, plants, memories
+        GardenPlot plot = s.getPlot();
+        check("garden: starter garden is level 2 with 3 plants and one bloom", Garden.level(plot) == 2 && plot.plantCount() == 3
+                && plot.getBlooms() == 1 && "GROWING".equals(Plant.STAGE_KEYS[plot.findPlant(2).stage()]));
+        int seeds = plot.getSeeds(), drops = plot.getDrops(), tokens = plot.getTokens();
+        int baseEntries = s.getJournal().size();
+        GardenEvent ev = s.gardenCheckIn("STRESSED", "Busy day", Lang.EN);
+        check("garden: stressed check-in gives a seed, a gentle reply and support", plot.getSeeds() == seeds + 1 && ev.getSeeds() == 1
+                && "STRESSED".equals(ev.getMoment()) && (ev.getLine().contains("overwhelming") || ev.getLine().contains("difficult day")));
+        s.gardenCheckIn("CALM", "", Lang.EN);
+        check("garden: second check-in today updates the first, no extra seed",
+                s.getJournal().size() == baseEntries + 1 && plot.getSeeds() == seeds + 1
+                && "CALM".equals(((CheckIn) s.getJournal().findOn("CHECKIN", java.time.LocalDate.now())).getEmotion()));
+        expectInvalid("garden: unknown feeling rejected", () -> s.gardenCheckIn("ANGRY", "", Lang.EN));
+        check("garden: Milo does not repeat the same line twice in a row",
+                !Milo.say("SAD", Lang.EN).equals(Milo.say("SAD", Lang.EN)) && Milo.variants("WELCOME") == 3);
+        for (int i = 0; i < 4; i++) {
+            s.gardenBreathe(4, 4, 3, Lang.EN);
+        }
+        check("garden: first 3 breathing sessions give 2 drops each, the 4th still counts but gives none",
+                plot.getDrops() == drops + 6 && s.getJournal().countOn("BREATHING", java.time.LocalDate.now()) == 4);
+        expectInvalid("garden: 9-second breath in rejected", () -> s.gardenBreathe(9, 4, 3, Lang.EN));
+        expectInvalid("garden: 0 breaths rejected", () -> s.gardenBreathe(4, 4, 0, Lang.EN));
+
+        check("garden: 'I failed my examination. I'm useless.' is self-criticism",
+                "SELF_CRITICISM".equals(ThoughtReflector.themeFor("I failed my examination. I'm useless.").key()));
+        check("garden: 'I'm worried about my future.' is worry", "WORRY".equals(ThoughtReflector.themeFor("I'm worried about my future.").key()));
+        check("garden: Chinese worry words recognised", "WORRY".equals(ThoughtReflector.themeFor("我很担心将来").key()));
+        check("garden: self-harm words show support instead of reframing", ThoughtReflector.isCrisis("I want to end my life")
+                && ThoughtReflector.isCrisis("saya nak bunuh diri") && !ThoughtReflector.isCrisis("I'm worried about my exam"));
+        check("garden: reflection without AI key returns no AI text", s.reflectOnThought("I'm worried about my future.", Lang.EN) == null);
+        expectInvalid("garden: empty thought rejected", () -> s.reflectOnThought("   ", Lang.EN));
+        int clouds = s.getKeepsakes().countOf("CLOUD");
+        s.finishThought("I'm worried about my future.", "KEEP", true, Lang.EN);
+        check("garden: kept thought becomes a memory cloud and gives a flower token",
+                s.getKeepsakes().countOf("CLOUD") == clouds + 1 && plot.getTokens() == tokens + 1);
+        s.finishThought("A private worry", "DRIFT", false, Lang.EN);
+        String lastLine = s.getJournal().get(s.getJournal().size() - 1).toLine();
+        check("garden: a thought let drift away is not stored", s.getKeepsakes().countOf("CLOUD") == clouds + 1
+                && !lastLine.contains("private worry") && plot.getTokens() == tokens + 2);
+        expectInvalid("garden: unknown thought choice rejected", () -> s.finishThought("x", "BURN", false, Lang.EN));
+
+        GardenEvent bloom = s.waterPlant(2, Lang.EN);
+        check("garden: watering the growing tulip makes it bloom and Milo celebrates",
+                bloom.getBloomedPlant() == 2 && "EXCITED".equals(Milo.look(bloom.getMoment())) && plot.getBlooms() == 2);
+        expectInvalid("garden: a blooming plant cannot be watered again", () -> s.waterPlant(2, Lang.EN));
+        s.unlockKind("SUNFLOWER", Lang.EN);
+        check("garden: unlocking a sunflower costs a flower token", plot.isUnlocked("SUNFLOWER") && plot.getTokens() == tokens + 1);
+        s.plantSeed("SUNFLOWER", Lang.EN);
+        check("garden: planting uses a seed and takes the next free place", plot.plantCount() == 4 && plot.getSeeds() == seeds
+                && plot.plant(3).getSlot() == 3 && plot.plant(3) instanceof Flower);
+        while (plot.getSeeds() > 0) {
+            s.plantSeed("DAISY", Lang.EN);
+        }
+        try {
+            s.plantSeed("DAISY", Lang.EN);
+            check("garden: no seeds left is refused", false);
+        } catch (NotEnoughResourcesException e) {
+            check("garden: no seeds left is refused (NotEnoughResourcesException)", e.getHttpStatus() == 409);
+        }
+        expectInvalid("garden: a locked rose cannot be planted", () -> s.plantSeed("ROSE", Lang.EN));
+        Plant tree = Plant.create(99, PlantKind.byKey("BLOSSOM_TREE"), 0, 0, null);
+        tree.water(java.time.LocalDate.now());
+        check("garden: a tree needs 5 drops and grows slower than a flower (polymorphism)",
+                tree instanceof Tree && tree.dropsToBloom() == 5 && tree.stage() == Plant.SPROUT && !tree.isBlooming());
+        check("garden: growth comes only from activities - level 3 after 6 rewarded activities",
+                Garden.level(plot) == 3 && GardenLevel.forGrowth(0) == 1 && GardenLevel.forGrowth(20) == 5);
+        check("garden: 5 activities this week give a special decoration (once a week)",
+                plot.decorationCount() == 1 && "LANTERN".equals(plot.decoration(0)));
+        s.completeChallenge(Lang.EN);
+        expectInvalid("garden: today's challenge only once", () -> s.completeChallenge(Lang.EN));
+        check("garden: still one decoration this week", plot.decorationCount() == 1);
+
+        int memories = s.getKeepsakes().size();
+        s.addMemory("Today, I gave myself time to rest.", "LANTERN", Lang.EN);
+        check("garden: memory saved as a glowing lantern", s.getKeepsakes().size() == memories + 1
+                && "LANTERN".equals(s.getKeepsakes().get(memories).shape()));
+        expectInvalid("garden: memory shape must be stone, flower or lantern", () -> s.addMemory("Hi", "CASTLE", Lang.EN));
+        int memoryId = s.getKeepsakes().get(memories).getId();
+        s.deleteKeepsake(memoryId);
+        check("garden: memory can be deleted", s.getKeepsakes().findById(memoryId) == null);
+        check("garden: old file lines are still read (mood 5 = happy, CALM breathing = 4 in, 6 out)",
+                "HAPPY".equals(((CheckIn) WellbeingEntry.fromLine(TextFile.fields("CHECKIN|1|2026-12-02T22:19:37|2|5|"))).getEmotion())
+                && WellbeingEntry.fromLine(TextFile.fields("BREATHING|2|2026-12-02T22:20:10|1|CALM|3")).toLine().endsWith("|4|6|3"));
+
+        CareEaseSystem again2 = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again2.load();
+        // the fresh demo profile seeds 2 practices, 3 garden entries and 1 visit before these tests
+        check("demo data: seeded visit has 8 checked sentences",
+                again2.getConsultations().size() == 1 && again2.getConsultations().newest(0).size() == 8);
+        check("rehab: practice reloaded from rehab_sessions.txt", again2.getRehabLog().size() == 3);
+        check("garden: entries reloaded from mindgarden.txt (polymorphic factory)", again2.getJournal().size() == s.getJournal().size()
+                && again2.getJournal().countOf("THOUGHT") == 3 && again2.getJournal().countOf("CHALLENGE") == 1);
+        check("garden: garden.txt reloads seeds, drops, tokens, plants and decorations",
+                again2.getPlot().getDrops() == plot.getDrops() && again2.getPlot().getTokens() == plot.getTokens()
+                && again2.getPlot().plantCount() == plot.plantCount() && again2.getPlot().getGrowth() == plot.getGrowth()
+                && again2.getPlot().isUnlocked("SUNFLOWER") && again2.getPlot().decorationCount() == 1
+                && again2.getPlot().findPlant(2).isBlooming());
+        check("garden: keepsakes.txt reloads memories and clouds", again2.getKeepsakes().size() == s.getKeepsakes().size()
+                && again2.getKeepsakes().countOf("CLOUD") == clouds + 1);
+    }
+
+    private static void careTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-care-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+        check("care: 5 demo clinics and 1 demo caregiver seeded", s.getClinics().size() == 5 && s.getCaregivers().size() == 1);
+
+        // voice: the WOW request in Mandarin starts the guided booking, answered in Mandarin
+        AssistantReply zh = s.ask("我不舒服，我想看医生", Lang.EN);
+        check("voice: Mandarin 'I feel unwell, I want to see a doctor' starts booking", "BOOK_VISIT".equals(zh.getIntent())
+                && zh.getLanguage() == Lang.ZH && zh.getText().contains("预约医生"));
+        check("voice: booking switches on Elderly Mode", s.getProfile().isElderlyMode());
+        check("voice: Malay 'saya tak sihat' answered in Malay", s.ask("Saya tak sihat, nak jumpa doktor", Lang.EN).getLanguage() == Lang.MS);
+        check("voice: 'book a hospital appointment' is a booking", "BOOK_VISIT".equals(s.ask("I want to book a hospital appointment", Lang.EN).getIntent()));
+        check("voice: 'open my appointment information' still reads the next one", "APPOINTMENT".equals(s.ask("Open my appointment information", Lang.EN).getIntent()));
+        check("lang: Tamil script detected", Lang.detect("மருத்துவரைப் பார்க்க வேண்டும்", Lang.EN) == Lang.TA);
+
+        check("voice answer: '没有' is no, not yes", "NO".equals(careease.care.VoiceAnswer.parse("没有", false).getKind()));
+        check("voice answer: '是的' is yes", "YES".equals(careease.care.VoiceAnswer.parse("是的", false).getKind()));
+        check("voice answer: 'yang kedua' is choice 2", careease.care.VoiceAnswer.parse("yang kedua", true).getNumber() == 2);
+        check("voice answer: '第三个' is choice 3", careease.care.VoiceAnswer.parse("第三个", true).getNumber() == 3);
+        check("voice answer: 'number 4' is choice 4", careease.care.VoiceAnswer.parse("number 4", true).getNumber() == 4);
+
+        Clinic[] found = new Clinic[10];
+        double[] km = new double[10];
+        int n = s.clinicsFor(CareEaseSystem.DEFAULT_LAT, CareEaseSystem.DEFAULT_LON, "zh", found, km);
+        boolean langFirst = true;
+        boolean seenOther = false;
+        for (int i = 0; i < n; i++) {
+            if (!found[i].speaks("zh")) {
+                seenOther = true;
+            } else if (seenOther) {
+                langFirst = false;
+            }
+        }
+        check("clinics: Mandarin-speaking clinics listed first", n == 5 && langFirst);
+        expectInvalid("clinics: impossible location rejected", () -> s.clinicsFor(200, 0, "en", found, km));
+
+        // a Monday at 08:00, three weeks ahead, so the demo appointment is never in the way
+        java.time.LocalDate d = java.time.LocalDate.now().plusDays(21);
+        while (d.getDayOfWeek() != java.time.DayOfWeek.MONDAY) {
+            d = d.plusDays(1);
+        }
+        java.time.LocalDateTime now = d.atTime(8, 0);
+        java.time.LocalDateTime[] slots = new java.time.LocalDateTime[200];
+        int free = s.freeSlots(1, now, slots);
+        check("slots: free half-hour slots offered", free > 10 && slots[0].isAfter(now.plusMinutes(59)));
+        boolean noSunday = true;
+        for (int i = 0; i < free; i++) {
+            noSunday &= slots[i].getDayOfWeek() != java.time.DayOfWeek.SUNDAY;
+        }
+        check("slots: never on Sunday", noSunday);
+
+        int alertsBefore = s.getAlerts().size();
+        Appointment booked = s.bookAppointment(1, slots[0].toString(), "UNWELL", true, now);
+        check("booking: appointment saved with the clinic", booked.getClinicId() == 1 && booked.getWhen().equals(slots[0]));
+        check("booking: caregiver told (demo outbox)", s.getAlerts().size() == alertsBefore + 1
+                && "APPOINTMENT".equals(s.getAlerts().newest(0).type()));
+        check("booking: the booked slot is no longer free", s.freeSlots(1, now, slots) == free - 1);
+        final java.time.LocalDateTime first = booked.getWhen();
+        expectInvalid("booking: same time twice rejected", () -> s.bookAppointment(1, first.toString(), "UNWELL", false, now));
+        expectInvalid("booking: another visit within an hour rejected",
+                () -> s.bookAppointment(1, first.plusMinutes(30).toString(), "REFILL", false, now));
+        expectInvalid("booking: time in the past rejected", () -> s.bookAppointment(1, "2020-01-06T09:00", "UNWELL", false, now));
+        expectInvalid("booking: unknown reason rejected", () -> s.bookAppointment(1, first.plusDays(1).toString(), "PIZZA", false, now));
+        try {
+            s.bookAppointment(99, first.toString(), "UNWELL", false, now);
+            check("booking: unknown clinic is NotFound", false);
+        } catch (NotFoundException e) {
+            check("booking: unknown clinic is NotFound", true);
+        }
+
+        expectInvalid("caregiver: empty name rejected", () -> s.addCaregiver(" ", "Son", "012-3456789"));
+        expectInvalid("caregiver: letters in phone rejected", () -> s.addCaregiver("Ahmad", "Son", "012-ABC"));
+        expectInvalid("caregiver: too-short phone rejected", () -> s.addCaregiver("Ahmad", "Son", "123"));
+        s.addCaregiver("Ahmad", "Son", "+60 13-111 2222");
+        s.addCaregiver("Priya", "Neighbour", "0121234567");
+        s.addCaregiver("Lim", "Nephew", "0121234568");
+        s.addCaregiver("Siti", "Niece", "0121234569");
+        expectInvalid("caregiver: sixth person rejected (array of 5)", () -> s.addCaregiver("Extra", "", "0121234560"));
+
+        int unseen = s.getAlerts().unseen();
+        s.reportEmergency("Chest feels tight", now);
+        check("help button: emergency alert to every caregiver", "EMERGENCY".equals(s.getAlerts().newest(0).type())
+                && s.getAlerts().unseen() == unseen + 1 && s.getAlerts().newest(0).message("Mak Cik", Lang.EN).contains("Mak Cik"));
+        s.markAlertSeen(s.getAlerts().newest(0).getId());
+        check("caregiver: alert marked as seen", s.getAlerts().unseen() == unseen);
+
+        s.addMedication("Testmedicine", "1 tablet", "", new String[]{"06:00"}, new String[]{""}, 1, "MANUAL");
+        java.time.LocalDateTime late = java.time.LocalDate.now().atTime(23, 30);
+        int made = s.checkMissedDoses(late);
+        check("missed dose: untaken dose an hour late alerts family", made >= 1);
+        check("missed dose: alerted only once per day", s.checkMissedDoses(late) == 0);
+
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again.load();
+        check("care: caregivers reloaded from caregivers.txt", again.getCaregivers().size() == 5);
+        check("care: alerts reloaded from caregiver_alerts.txt (polymorphic factory)",
+                again.getAlerts().size() == s.getAlerts().size() && again.getAlerts().unseen() == s.getAlerts().unseen());
+        boolean clinicKept = false;
+        for (int i = 0; i < again.getAppointments().size(); i++) {
+            clinicKept |= again.getAppointments().get(i).getClinicId() == 1;
+        }
+        check("care: booked clinic id reloaded from appointments.txt", clinicKept);
+    }
+
+    private static void emergencyAndTwinTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-sos-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+
+        // ---- Emergency Mode
+        check("emergency: demo card prefers Mandarin", s.getEmergencyCard().getPreferredLanguage() == Lang.ZH);
+        s.setSymptoms("CHEST_PAIN,DIZZY", java.time.LocalDateTime.now());
+        careease.model.Medication[] meds = new careease.model.Medication[50];
+        int n = s.medicinesForCard(meds);
+        String en = s.getEmergencyCard().spokenMessage(Lang.EN, "Mdm. Lim", s.emergencyContact(), meds, n);
+        check("emergency: English message says the language, symptoms, medicines and contact",
+                en.contains("I speak Mandarin Chinese") && en.contains("Chest pain, Dizzy or faint") && en.contains("Metformin")
+                        && en.contains("+60 12-000 0000"));
+        String zh = s.getEmergencyCard().spokenMessage(Lang.ZH, "Mdm. Lim", s.emergencyContact(), meds, n);
+        check("emergency: Chinese message lists symptoms in Chinese", zh.contains("胸口痛、头晕或快晕倒"));
+        expectInvalid("emergency: unknown symptom rejected", () -> s.setSymptoms("HEADACHE_X", java.time.LocalDateTime.now()));
+        expectInvalid("emergency: unknown blood type rejected",
+                () -> s.saveEmergencyCard("zh", "SIMPLE_SPOKEN", "", "", "Z+", "", true));
+        expectInvalid("emergency: unknown communication rejected",
+                () -> s.saveEmergencyCard("zh", "TELEPATHY", "", "", "", "", true));
+        expectInvalid("emergency: text over 200 characters rejected",
+                () -> s.saveEmergencyCard("zh", "SIMPLE_SPOKEN", "x".repeat(201), "", "", "", true));
+        s.saveEmergencyCard("ms", "HARD_OF_HEARING", "Asthma | mild", "Peanuts", "o+", "Lives alone", false);
+        String ms = s.getEmergencyCard().spokenMessage(Lang.EN, "Mdm. Lim", s.emergencyContact(), meds, n);
+        check("emergency: medicines left out when not shared", !ms.contains("Metformin") && ms.contains("I speak Malay")
+                && ms.contains("hard of hearing"));
+        int before = s.getAlerts().size();
+        s.alertFamilyFromEmergencyMode(java.time.LocalDateTime.now());
+        check("emergency: family alert carries the tapped symptoms",
+                s.getAlerts().size() == before + 1 && s.getAlerts().newest(0).message("Mdm. Lim", Lang.EN).contains("Chest pain"));
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again.load();
+        check("emergency: card reloaded from emergency_card.txt", again.getEmergencyCard().getPreferredLanguage() == Lang.MS
+                && again.getEmergencyCard().getConditions().equals("Asthma   mild") && again.getEmergencyCard().hasSymptom(0)
+                && again.getEmergencyCard().getCommunication() == 3);
+        check("voice: '救命' opens Emergency Mode", "EMERGENCY".equals(s.ask("救命", Lang.EN).getIntent()));
+        check("voice: 'help me' opens Emergency Mode", "EMERGENCY".equals(s.ask("Help me please", Lang.EN).getIntent()));
+        check("voice: 'what can you do' is still the help list", "HELP".equals(s.ask("What can you do?", Lang.EN).getIntent()));
+
+        // ---- Digital twin: every joint angle and the squat's movement criteria
+        Pose squat = Pose.parse(sidePose(95, 105, 95), 640 / 480.0);
+        JointAngles ja = new JointAngles(squat);
+        check("twin: knee and hip angles measured (95 / 105)", Math.abs(ja.knee() - 95) < 1 && Math.abs(ja.hip() - 105) < 1);
+        check("twin: trunk lean measured", ja.trunkLean > 10 && ja.trunkLean < 60);
+        ChairSquat cs = new ChairSquat();
+        check("twin: good squat passes", cs.checkForm(ja) == FormCheck.GOOD);
+        check("twin: too deep flagged", cs.checkForm(new JointAngles(Pose.parse(sidePose(72, 90, 72), 640 / 480.0))) == FormCheck.TOO_DEEP);
+        check("twin: leaning forward flagged", cs.checkForm(new JointAngles(Pose.parse(sidePose(100, 50, 100), 640 / 480.0))) == FormCheck.LEAN_FORWARD);
+        check("twin: uneven knees flagged", cs.checkForm(new JointAngles(Pose.parse(sidePose(100, 100, 140), 640 / 480.0))) == FormCheck.KNEES_UNEVEN);
+        check("twin: squat target posture follows the chosen angle", cs.referenceTarget(100)[0] == 100 && cs.referenceTarget(100)[1] == 95);
+
+        s.startRehab("SQUAT", 2, 110, 640 / 480.0, true);
+        long t = 0;
+        double[] path = {160, 140, 105, 140, 165, 140, 100, 140, 165};
+        for (int i = 0; i < path.length; i++) {
+            t += 900;
+            s.rehabFrame(sidePose(path[i], path[i] - 5, path[i]), t);
+        }
+        RepCounter rc = s.getActiveRehab();
+        check("twin: squat reps counted toward a smaller knee angle", rc.getReps() == 2);
+        check("twin: good form share measured", rc.goodFormPercent() == 100);
+        s.rehabFrame(sidePose(140, 45, 140), t + 900);
+        check("twin: a leaning frame lowers the good form share", rc.goodFormPercent() < 100);
+        RehabSession saved = s.finishRehab();
+        CareEaseSystem again2 = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again2.load();
+        check("twin: good form share saved in rehab_sessions.txt", saved.getGoodFormPercent() > 0
+                && again2.getRehabLog().newest(0).getGoodFormPercent() == saved.getGoodFormPercent());
+    }
+
+    /** A side-on body (both sides the same, or a different right knee) with these knee and hip angles. */
+    private static String sidePose(double knee, double hip, double rightKnee) {
+        double[][] left = chain(knee, hip);
+        double[][] right = chain(rightKnee, hip);
+        double[][] order = {left[3], right[3], left[4], right[4], left[2], right[2], left[1], right[1], left[0], right[0]};
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < order.length; i++) {
+            if (i > 0) {
+                sb.append(';');
+            }
+            sb.append(order[i][0] / 640).append(',').append(order[i][1] / 480).append(",0.95");
+        }
+        return sb.toString();
+    }
+
+    /** ankle, knee, hip, shoulder, elbow in pixels (640x480), facing right. */
+    private static double[][] chain(double knee, double hip) {
+        double ts = (180 - knee) * 0.4;
+        double tt = ts - (180 - knee);
+        double tk = tt + (180 - hip);
+        double[] ankle = {380, 465};
+        double[] k = step(ankle, ts, 110);
+        double[] h = step(k, tt, 110);
+        double[] sh = step(h, tk, 150);
+        double[] el = step(sh, tk + 180 - 60, 75);
+        return new double[][] {ankle, k, h, sh, el};
+    }
+
+    private static double[] step(double[] from, double thetaDeg, double length) {
+        double r = Math.toRadians(thetaDeg);
+        return new double[] {from[0] + length * Math.sin(r), from[1] - length * Math.cos(r)};
+    }
+
+    private static void reportTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-lab-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+        LabReport r = s.explainReport(DemoData.SAMPLE_LAB_REPORT, LabReport.SAMPLE, Lang.EN);
+        check("report: sample has 11 results (patient/date/comment lines left out)", r.getCount() == 11);
+        check("report: 4 results outside the report's own ranges", r.getOutsideCount() == 4);
+        LabResult hb = r.get(0);
+        check("report: haemoglobin below its range, explained in plain words", "HB".equals(hb.getTest().getKey())
+                && "BELOW".equals(hb.status()) && hb.getTest().meaning(Lang.EN).contains("carries oxygen"));
+        check("report: haemoglobin explained in Chinese", hb.getTest().meaning(Lang.ZH).contains("红细胞"));
+        check("report: question for the doctor quotes value and range",
+                LabReport.questionFor(hb, Lang.EN).equals("My Haemoglobin was 10.5 g/dL, below the report's range (12–15). What could this mean for me?"));
+        LabResult a1c = r.get(4);
+        check("report: HbA1c is not mistaken for haemoglobin", "HBA1C".equals(a1c.getTest().getKey()) && a1c.getValue() == 7.4);
+        check("report: total cholesterol above '< 5.2' even without an H mark", "CHOL".equals(r.get(5).getTest().getKey())
+                && "ABOVE".equals(r.get(5).status()));
+        check("report: LDL within an upper limit, HDL within a lower limit", "WITHIN".equals(r.get(6).status())
+                && "LDL".equals(r.get(6).getTest().getKey()) && "WITHIN".equals(r.get(7).status()) && "HDL".equals(r.get(7).getTest().getKey()));
+        check("report: units with numbers in them are read", "x10^9/L".equals(r.get(1).getUnit()) && "mL/min/1.73m2".equals(r.get(9).getUnit())
+                && "WITHIN".equals(r.get(9).status()));
+        check("report: within-range result gets no worried question", LabReport.questionFor(r.get(1), Lang.EN) == null);
+
+        LabReportParser lp = new LabReportParser();
+        LabReportParser.Result x = lp.parse(String.join("\n", "Vitamin D 18 ng/mL L", "Urea 5.0 mmol/L",
+                "Ferritin: 20 ug/L (15-150)", "Date: 28/11/2026", "Notes 3 pages"));
+        check("report: H/L mark used when no range is printed", x.count == 3 && "BELOW".equals(x.items[0].status())
+                && x.items[0].getRange() == null && LabReport.questionFor(x.items[0], Lang.EN).contains("marked by the lab"));
+        check("report: known test without range is NO_RANGE", "NO_RANGE".equals(x.items[1].status())
+                && LabReport.questionFor(x.items[1], Lang.EN).startsWith("What range"));
+        check("report: unknown test with a range is still compared", x.items[2].getTest() == null && "WITHIN".equals(x.items[2].status())
+                && "Ferritin".equals(x.items[2].getNameAsWritten()));
+        expectInvalid("report: empty text rejected", () -> s.explainReport("  ", LabReport.TEXT, Lang.EN));
+        try {
+            s.explainReport("Dear patient, please come back next week.", LabReport.TEXT, Lang.EN);
+            check("report: text without results throws UnreadableReportException", false);
+        } catch (UnreadableReportException e) {
+            check("report: text without results throws UnreadableReportException", true);
+        }
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again.load();
+        check("report: reloaded from lab_reports.txt and read again", again.getLabReports().size() == 1
+                && again.getLabReports().newest(0).getOutsideCount() == 4);
+    }
+
+    private interface Action {
+        void run() throws CareEaseException;
+    }
+
+    private static void expectInvalid(String name, Action action) {
+        try {
+            action.run();
+            check(name, false);
+        } catch (InvalidInputException e) {
+            check(name, true);
+        } catch (CareEaseException e) {
+            check(name + " (wrong exception " + e.getType() + ")", false);
+        }
+    }
+
+    private static void check(String name, boolean ok) {
+        if (ok) {
+            passed++;
+            System.out.println("  PASS  " + name);
+        } else {
+            failed++;
+            System.out.println("  FAIL  " + name);
+        }
+    }
+}

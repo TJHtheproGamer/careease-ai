@@ -1,0 +1,11 @@
+.git
+.claude
+**/node_modules
+frontend/dist
+frontend/public/mediapipe
+frontend/tsconfig.tsbuildinfo
+backend/out
+backend/data
+backend/demo-data
+backend/config.txt
+.env

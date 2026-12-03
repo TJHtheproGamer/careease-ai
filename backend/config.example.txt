@@ -1,0 +1,14 @@
+# CareEase AI settings. Copy this file to config.txt (same folder) and paste your own key.
+# config.txt is listed in .gitignore, so your real key never goes to GitHub.
+# Without a key CareEase runs in clearly labelled DEMO MODE: everything works except reading photos
+# and the AI explanation. Changes are picked up without restarting.
+
+# --- Option 1: Google Gemini (reads prescription photos). Key: https://aistudio.google.com/apikey
+gemini_api_key=PUT_YOUR_KEY_HERE
+gemini_model=gemini-2.5-flash
+
+# --- Option 2: any OpenAI-compatible chat-completions service, e.g. ILMU (as in MediVerse).
+# Photo reading only works if the model accepts images.
+api_url=https://api.ilmu.ai/v1/chat/completions
+model=ilmu-glm-5.3-flash
+api_key=PUT_YOUR_KEY_HERE
