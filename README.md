@@ -25,20 +25,20 @@ Needs a JDK 21+ and Node.js 20+. No Maven, no database. RehabVision's camera mod
 ```powershell
 .\run.ps1            # Java backend (8081) + React dev server -> open http://localhost:5173
 .\run.ps1 -OnePort   # build React once, Java serves everything on http://localhost:8081
-.\run.ps1 -Demo      # same, but with the fictional demo profile (Mdm. Lim) for presentations
-.\run.ps1 -Test      # 216 plain-Java self-tests
+.\run.ps1 -Demo      # same, but every new account starts with the fictional demo data (Mdm. Lim)
+.\run.ps1 -Test      # 234 plain-Java self-tests
 ```
 
 By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)` then
-`java -cp backend/out careease.Main --home backend` (add `--demo` for the demo profile).
+`java -cp backend/out careease.Main --home backend` (add `--demo` so new accounts start with the demo data).
 
 ## Publish it as a website
 
 The whole app is one Docker image: Java serves the API **and** the built React site on one port
-(`Dockerfile`, multi-stage: build React → compile Java and run the 216 self-tests → small Java 21 runtime).
+(`Dockerfile`, multi-stage: build React → compile Java and run the 234 self-tests → small Java 21 runtime).
 
 **Free on Render (about 10 minutes):**
-1. Put this folder on GitHub (a new repository; `config.txt`, `data/` and `demo-data/` are git-ignored, so no keys or health data go up).
+1. Put this folder on GitHub (a new repository; `config.txt`, `data/`, `accounts/` and the demo folders are git-ignored, so no keys, passwords or health data go up).
 2. On [render.com](https://render.com) sign in with GitHub → **New → Blueprint** → choose the repository. Render reads `render.yaml`.
 3. Leave `GEMINI_API_KEY` empty, or add a key (see the note below), then **Apply**. The first build takes about 5 minutes.
 4. Open the `https://careease-ai-….onrender.com` address. Share `/try` for the live demo or `/try?demo=1` for the hands-free one.
@@ -47,8 +47,9 @@ Any host that runs a Docker image works the same way (Railway, Fly.io, Google Cl
 the image listens on `0.0.0.0`. To try the image locally: `docker build -t careease .` then `docker run -p 8080:8080 careease`.
 
 **Good to know for a public site**
-- It runs the fictional **demo profile** (`--demo`): every visitor shares it, so no real person's health data is ever on the
-  internet. Its files live inside the container and start fresh on each restart or redeploy.
+- Every visitor **signs in or creates an account**; each account only sees its own data. On Render's free plan the files
+  live inside the container, so **accounts are cleared on each restart or redeploy**. The sign-in page says so and asks
+  people not to keep real health information there.
 - **Try it live** saves nothing and never calls AI, so it is fast and costs nothing.
 - AI keys come from the host's secret settings (`GEMINI_API_KEY`, or `AI_API_URL` / `AI_API_KEY` / `AI_MODEL`), never from the repository.
   On a public site anyone can use that key, so set a spending limit with the provider first, or leave it empty.
@@ -85,14 +86,29 @@ Three public screens built for the pitch, dark by default (a **Light** button sw
 | 0:45 | Impact page, slider climbs to 1,000,000 | "For a million people that is about 2.3 million hours a year: a projected estimate, with our assumptions shown." |
 | 0:55 | **Start using CareEase** | "CareEase: healthcare in words everyone understands." |
 
-## Real user vs demo profile
+## Accounts: sign in and create account
 
-By default CareEase runs for a **real user**: data lives in `backend/data/`, and the first visit opens a 3-step welcome
+Every app screen needs an account (`/signin`, `/signup`); the landing page, **Try it live** and **Impact** stay public.
+Java does all of it (`account/AccountService`):
+- `accounts.txt` keeps `id|username|iterations|salt|hash|createdOn`. The password itself is **never stored**, only a
+  PBKDF2-SHA256 hash (100,000 rounds, random 16-byte salt), compared in constant time.
+- Rules: username 3–30 of `a-z 0-9 . _ -` (saved in lower case, unique); password 8–100 characters, not the username,
+  not a common password. Wrong username and wrong password give the same message.
+- 5 wrong passwords lock that username for 5 minutes (`TooManyAttemptsException`, HTTP 429).
+- Signing in gives a random 32-byte session token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS) for
+  7 days. Sessions are kept in memory, so restarting the server signs everyone out.
+- Each account has its own folder `accounts/u{id}/` with all the usual text files, so people never see each other's data.
+- No email, so there is no password reset yet.
+
+## New account vs demo data
+
+A new account starts as a **real user**: the first visit opens a 3-step welcome
 (language, text size and dark mode → name → what is stored, the AI switch and "I agree"). Java saves the consent date in
 `profile.txt`; until it exists the app keeps showing the welcome. Nothing fictional is added: no medicines, history, caregiver, emergency-card
 details or starter garden. The garden starts empty at level 1. The only built-in list is the clinic directory, whose
-entries are marked "(demo)". With `-Demo` / `--demo` the app uses `backend/demo-data/` instead and creates the
-fictional profile *Mdm. Lim* with sample medicines, history, a caregiver and a starter garden. The two folders never mix.
+entries are marked "(demo)". With `-Demo` / `--demo` accounts live in `backend/demo-accounts/` instead and each new
+account starts with the fictional profile *Mdm. Lim* (sample medicines, history, a caregiver and a starter garden).
+The two folders never mix. The older single-user folder `backend/data/` is no longer read.
 
 ## AI: live vs off
 
@@ -135,8 +151,8 @@ The person can also turn AI help off in the welcome or on **Profile → Privacy*
 | **Frontend ↔ backend connection** | React `fetch('/api/...')` with form-encoded bodies → `server/WebServer` (JDK `com.sun.net.httpserver`) → `core/CareEaseSystem` → JSON built by `util/JsonBuilder`. In development Vite forwards `/api` to port 8081; with `-OnePort` Java also serves the built React files |
 | **GUI** | React + TypeScript + Tailwind (`frontend/`) |
 | **No Java Collections** | Plain arrays + counters everywhere: `MedicationBook.meds` + `count`, `Medication.reminders` + `reminderCount`, `ActivityLog.items`, `PrescriptionArchive.items`, `PrescriptionParser.Result.items` + `itemCount`, `ConsultationBook.items`, `Consultation.utterances` + `count`, `RehabLog.items`, `GardenJournal.items`, `GardenPlot.plants`, `KeepsakeBox.items`, `ClinicDirectory.items`, `CaregiverBook.items`, `AlertLog.items`, `EmergencyCard.symptoms` (boolean[]), `LabReport.results` + `count`, `LabReportArchive.items`, clinics sorted by insertion sort into a `Clinic[]`, `Pose.x/y/v`, `Params.keys/values`. Only `java.util.regex` is used, for text matching |
-| **Inheritance & polymorphism** | `DoseRule` → `OnceDaily`, `TwiceDaily`, `ThreeTimesDaily`, `FourTimesDaily`, `AtBedtime`, `AsNeeded` (each overrides `pattern()`, `slots()`, `labels()`, some `simplify()`) · `VoiceCommand` → 9 commands incl. `BookVisitCommand`, `EmergencyCommand` (`run()`) · `TextFileStore` → `MedicationBook`, `ActivityLog`, `AppointmentBook`, `PrescriptionArchive`, `ConsultationBook`, `RehabLog`, `GardenJournal`, `GardenPlot`, `KeepsakeBox`, `ClinicDirectory`, `CaregiverBook`, `AlertLog`, `EmergencyCardFile`, `LabReportArchive` · `CaregiverAlert` → `EmergencyAlert`, `MissedDoseAlert`, `AppointmentAlert` (`type()`, `severity()`, `message()` in 4 languages; rebuilt from the file by a factory) · `Translator` → `PhrasebookTranslator`, `AiTranslator` (`translate()`) · `SummaryRule` → `WarningRule`, `TestRule`, `FollowUpRule`, `MedicineRule`, `LifestyleRule`, `PatientQuestionRule`, `PatientReportRule`, `DoctorNoteRule` (`matches()`, `title()`, `tip()`) · `Exercise` → `SitToStand`, `ArmRaise`, `MarchingKneeLift`, `ChairSquat` (`measure()`, `checkForm()`, `referenceTarget()`, thresholds) · `WellbeingEntry` → `CheckIn`, `BreathingSession`, `ThoughtSession`, `ChallengeDone` (`type()`, `activityTitle()`, `extraFields()`; rebuilt from the file by a factory) · `Plant` → `Flower`, `Tree` (`dropsToBloom()`, `slots()`) · `Keepsake` → `GardenMemory`, `MemoryCloud` · `ThoughtTheme` → `SelfCriticismTheme`, `WorryTheme`, `LonelinessTheme`, `TirednessTheme`, `GeneralTheme` (`words()`, `text()`) · `ReferenceRange` → `BetweenRange`, `UpperLimit`, `LowerLimit` (`classify()`, `text()`, `low()`/`high()`) · `TriageLevel` → `EmergencyLevel`, `SeeDoctorLevel`, `WatchLevel` (`rank()`, `colour()`, `title()`, `action()`) · `ImpactMetric` → `TimeSavedMetric`, `ReportsMetric`, `RemindersMetric` (`perPersonPerYear()`, `assumption()`, `yours()`) · `AiProvider` → `GeminiProvider`, `OpenAiCompatibleProvider` · `CareEaseException` → 8 subclasses |
-| **Custom exceptions** | `CareEaseException` → `InvalidInputException`, `NotFoundException`, `DataFileException`, `AIServiceException`, `UnreadablePrescriptionException`, `UnreadableReportException`, `UnknownCommandException`, `NotEnoughResourcesException` (e.g. watering with no drops). Each carries an HTTP status; the screen shows the message next to the right field |
+| **Inheritance & polymorphism** | `DoseRule` → `OnceDaily`, `TwiceDaily`, `ThreeTimesDaily`, `FourTimesDaily`, `AtBedtime`, `AsNeeded` (each overrides `pattern()`, `slots()`, `labels()`, some `simplify()`) · `VoiceCommand` → 9 commands incl. `BookVisitCommand`, `EmergencyCommand` (`run()`) · `TextFileStore` → `MedicationBook`, `ActivityLog`, `AppointmentBook`, `PrescriptionArchive`, `ConsultationBook`, `RehabLog`, `GardenJournal`, `GardenPlot`, `KeepsakeBox`, `ClinicDirectory`, `CaregiverBook`, `AlertLog`, `EmergencyCardFile`, `LabReportArchive`, `AccountBook` · `CaregiverAlert` → `EmergencyAlert`, `MissedDoseAlert`, `AppointmentAlert` (`type()`, `severity()`, `message()` in 4 languages; rebuilt from the file by a factory) · `Translator` → `PhrasebookTranslator`, `AiTranslator` (`translate()`) · `SummaryRule` → `WarningRule`, `TestRule`, `FollowUpRule`, `MedicineRule`, `LifestyleRule`, `PatientQuestionRule`, `PatientReportRule`, `DoctorNoteRule` (`matches()`, `title()`, `tip()`) · `Exercise` → `SitToStand`, `ArmRaise`, `MarchingKneeLift`, `ChairSquat` (`measure()`, `checkForm()`, `referenceTarget()`, thresholds) · `WellbeingEntry` → `CheckIn`, `BreathingSession`, `ThoughtSession`, `ChallengeDone` (`type()`, `activityTitle()`, `extraFields()`; rebuilt from the file by a factory) · `Plant` → `Flower`, `Tree` (`dropsToBloom()`, `slots()`) · `Keepsake` → `GardenMemory`, `MemoryCloud` · `ThoughtTheme` → `SelfCriticismTheme`, `WorryTheme`, `LonelinessTheme`, `TirednessTheme`, `GeneralTheme` (`words()`, `text()`) · `ReferenceRange` → `BetweenRange`, `UpperLimit`, `LowerLimit` (`classify()`, `text()`, `low()`/`high()`) · `TriageLevel` → `EmergencyLevel`, `SeeDoctorLevel`, `WatchLevel` (`rank()`, `colour()`, `title()`, `action()`) · `ImpactMetric` → `TimeSavedMetric`, `ReportsMetric`, `RemindersMetric` (`perPersonPerYear()`, `assumption()`, `yours()`) · `AiProvider` → `GeminiProvider`, `OpenAiCompatibleProvider` · `CareEaseException` → 10 subclasses |
+| **Custom exceptions** | `CareEaseException` → `InvalidInputException`, `NotFoundException`, `DataFileException`, `AIServiceException`, `UnreadablePrescriptionException`, `UnreadableReportException`, `UnknownCommandException`, `NotEnoughResourcesException` (e.g. watering with no drops), `AuthException` (not signed in / wrong password, 401), `TooManyAttemptsException` (429). Each carries an HTTP status; the screen shows the message next to the right field |
 | **File I/O** | `backend/data/*.txt` (`profile`, `medications`, `reminders`, `activities`, `appointments`, `prescriptions`, `consultations`, `rehab_sessions`, `mindgarden`, `garden`, `keepsakes`, `clinics`, `caregivers`, `caregiver_alerts`, `emergency_card`, `lab_reports`, `ai_log`) via `util/TextFile`; reloaded on start (`SelfTest` checks the reload) |
 
 ## Users, screens and business rules
@@ -160,7 +176,7 @@ MindGarden: one check-in a day (saving again updates it, +1 seed the first time)
 
 ## Demo script (about 5 minutes, for the video)
 
-Start with `.\run.ps1 -Demo` so the fictional profile and its sample data are there.
+Start with `.\run.ps1 -Demo` and create an account: it starts with the fictional profile and its sample data.
 
 1. **Landing → "Start in Elderly Mode"**: bigger text and buttons everywhere. Switch the language to 中文 or தமிழ் in the Accessibility panel; the whole app follows.
 2. **Dashboard**: today's doses come from `medications.txt`. Tick one as taken, restart the Java server, and it is still ticked (file I/O).
@@ -173,7 +189,7 @@ Start with `.\run.ps1 -Demo` so the fictional profile and its sample data are th
 7. **Emergency Mode:** press the red **Help** button → **Open Emergency Mode**. 999 is the first, biggest button. Tap "Chest pain" and "Dizzy": the card updates in English for the paramedic; press **Speak to responders**, switch the card to Bahasa Melayu, and **Show big card**.
 8. **Report explainer:** MediBridge → **Report explainer** → **Try a sample report**. 11 results become visual cards; 4 are outside the report's range (haemoglobin low, glucose and HbA1c high, and total cholesterol above `< 5.2` even though the lab printed no flag). Tap **Outside range**, then **Copy my questions**, then switch the language to 中文 and the cards follow.
 9. **MindGarden** (Mind & Motion → MindGarden; add `?time=day` or `?time=night` to fix the sky): Milo greets you. **Activities → Check-in → Stressed**: Milo looks worried, +1 seed, three gentle options. **Rainy Thoughts**: write "I'm worried about my exam" → **Reflect** (gentle questions) → **Let it drift** (+1 token). **Breathe with Milo** with 3 breaths (+2 drops, level up). Back in the garden, tap the tulip to water it: it blooms and Milo celebrates. **Memories**: add one. **My Journey**: the charts.
-10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (216 checks).
+10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (234 checks).
 
 **How the two halves connect (for the report):** every screen calls `fetch('/api/...')` with a form-encoded body
 (`frontend/src/lib/api.ts`). `server/WebServer` (JDK `HttpServer`) reads it with `util/Params`, calls one method on
@@ -199,9 +215,9 @@ backend/
     report/              LabReportParser, LabReport, LabResult, LabGlossary, ReferenceRange + 3 subclasses
     garden/              Garden, Milo, Emotion, WellbeingEntry + 4 subclasses, Plant + 2, PlantKind, GardenLevel,
                          Decoration, Keepsake + 2, ThoughtTheme + 5, ThoughtReflector, PositiveChallenge, GardenEvent
-    store/               TextFileStore + 14 stores (text files)
+    store/               TextFileStore + 15 stores (text files)
     ai/                  AiService, AiProvider + Gemini / OpenAI-compatible
-    exception/           CareEaseException + 8 subclasses
+    exception/           CareEaseException + 10 subclasses
     util/                TextFile, JsonBuilder, Params   (adapted from MediVerse)
   test/careease/SelfTest.java
   config.example.txt

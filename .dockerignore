@@ -7,5 +7,7 @@ frontend/tsconfig.tsbuildinfo
 backend/out
 backend/data
 backend/demo-data
+backend/accounts
+backend/demo-accounts
 backend/config.txt
 .env

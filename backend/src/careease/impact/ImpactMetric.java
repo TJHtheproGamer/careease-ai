@@ -41,7 +41,7 @@ public abstract class ImpactMetric {
                 .field("perPersonPerYear", perPersonPerYear())
                 .field("projected", projected(people))
                 .field("assumption", assumption(lang))
-                .field("yours", yours(s))
+                .field("yours", s == null ? 0 : yours(s))
                 .field("yoursLabel", yoursLabel(lang))
                 .endObject();
     }

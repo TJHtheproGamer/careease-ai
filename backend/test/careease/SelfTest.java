@@ -52,6 +52,7 @@ public class SelfTest {
         realUserTests();
         triageTests();
         impactTests();
+        accountTests();
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -177,6 +178,80 @@ public class SelfTest {
         check("impact: polymorphic metrics", careease.impact.Impact.metricCount() == 3
                 && !careease.impact.Impact.metric(0).unit(Lang.MS).equals(careease.impact.Impact.metric(0).unit(Lang.EN)));
         expectInvalid("impact: too few people rejected", () -> careease.impact.Impact.json(s, 5, Lang.EN));
+    }
+
+    private static void accountTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-accounts-" + System.nanoTime());
+        dir.mkdirs();
+        String cfg = dir.getPath() + "/no-config.txt";
+        careease.account.AccountService svc = new careease.account.AccountService(dir.getPath(), cfg, false);
+        svc.load();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+
+        careease.account.Account mei = svc.signUp("  Mei.Ling ", "kopi-o-kosong-88");
+        check("account: username saved in lower case", mei.getUsername().equals("mei.ling"));
+        String file = new String(java.nio.file.Files.readAllBytes(new File(dir, "accounts.txt").toPath()), "UTF-8");
+        check("account: password is never stored, only a salted hash", !file.contains("kopi-o-kosong-88")
+                && mei.getHash().length() == 64 && mei.getSalt().length() == 32);
+        expectInvalid("account: username taken (any case)", () -> svc.signUp("MEI.LING", "another-pass-1"));
+        expectInvalid("account: short password rejected", () -> svc.signUp("ahmad", "short1"));
+        expectInvalid("account: common password rejected", () -> svc.signUp("ahmad", "password1"));
+        expectInvalid("account: odd username rejected", () -> svc.signUp("a b", "good-pass-123"));
+
+        check("account: sign in with the right password", svc.signIn("mei.ling", "kopi-o-kosong-88", now).getId() == mei.getId());
+        check("account: wrong password refused", expectAuth(() -> svc.signIn("mei.ling", "wrong-pass-00", now)));
+        check("account: unknown user refused the same way", expectAuth(() -> svc.signIn("nobody", "whatever-123", now)));
+
+        String token = svc.startSession(mei, now);
+        check("session: token finds the account", svc.accountFor(token, now) == mei && token.length() == 64);
+        check("session: unknown token finds nobody", svc.accountFor("f".repeat(64), now) == null);
+        check("session: expires after 7 days", svc.accountFor(token, now.plusDays(8)) == null);
+        String token2 = svc.startSession(mei, now);
+        svc.signOut(token2);
+        check("session: signing out ends it", svc.accountFor(token2, now) == null);
+
+        careease.account.Account ahmad = svc.signUp("ahmad", "teh-tarik-2024");
+        CareEaseSystem meiSys = svc.systemFor(mei);
+        meiSys.addMedication("Aspirin", "100 mg", "", new String[]{"08:00"}, null, 1, "MANUAL");
+        check("account: each person has their own data", meiSys.getMedications().size() == 1
+                && svc.systemFor(ahmad).getMedications().size() == 0 && svc.systemFor(ahmad) != meiSys);
+        check("account: a new real account starts with the welcome set-up", svc.systemFor(ahmad).needsSetup());
+
+        for (int i = 0; i < 4; i++) {
+            expectAuth(() -> svc.signIn("ahmad", "wrong-pass-00", now));
+        }
+        boolean locked = false;
+        try {
+            svc.signIn("ahmad", "wrong-pass-00", now);
+        } catch (careease.exception.AuthException e) {
+            locked = false;
+        } catch (careease.exception.CareEaseException e) {
+            locked = false;
+        }
+        try {
+            svc.signIn("ahmad", "teh-tarik-2024", now);
+        } catch (careease.exception.TooManyAttemptsException e) {
+            locked = true;
+        }
+        check("account: 5 wrong passwords lock the account for a while", locked);
+        check("account: the lock ends after 5 minutes", svc.signIn("ahmad", "teh-tarik-2024", now.plusMinutes(6)) == ahmad);
+
+        careease.account.AccountService again = new careease.account.AccountService(dir.getPath(), cfg, false);
+        again.load();
+        check("account: accounts reload from accounts.txt", again.signIn("mei.ling", "kopi-o-kosong-88", now).getId() == mei.getId()
+                && again.systemFor(again.getAccounts().findByUsername("mei.ling")).getMedications().size() == 1);
+    }
+
+    /** true when the action was refused because of a wrong or missing sign-in */
+    private static boolean expectAuth(Action action) {
+        try {
+            action.run();
+            return false;
+        } catch (careease.exception.AuthException e) {
+            return true;
+        } catch (CareEaseException e) {
+            return false;
+        }
     }
 
     private static void systemTests() throws Exception {

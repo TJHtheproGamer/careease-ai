@@ -32,6 +32,7 @@ export default function Welcome() {
     api.profile().then((p) => { if (p.displayName) setName(p.displayName) }).catch(() => {})
   }, [])
 
+  if (status && !status.signedIn) return <Navigate to="/signin?next=%2Fwelcome" replace />
   if (status && !status.needsSetup) return <Navigate to="/dashboard" replace />
 
   const finish = async () => {

@@ -21,7 +21,12 @@ export function SystemStatusProvider({ children }: { children: ReactNode }) {
     // while the backend is unreachable, look again every 10 seconds so the app recovers by itself
     const id = window.setInterval(() => { if (document.visibilityState === 'visible') refresh() }, 10000)
     window.addEventListener('online', refresh)
-    return () => { window.clearInterval(id); window.removeEventListener('online', refresh) }
+    window.addEventListener('careease:signed-out', refresh)
+    return () => {
+      window.clearInterval(id)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('careease:signed-out', refresh)
+    }
   }, [refresh])
   return (
     <RefreshCtx.Provider value={refresh}>

@@ -1,6 +1,6 @@
 package careease;
 
-import careease.core.CareEaseSystem;
+import careease.account.AccountService;
 import careease.exception.DataFileException;
 import careease.server.WebServer;
 
@@ -12,8 +12,9 @@ import java.io.IOException;
  * Usage: java -cp out careease.Main [--port 8081] [--host 127.0.0.1] [--home backend-folder] [--web frontend/dist] [--demo]
  *   --port  default 8081, or the PORT environment variable that hosting services set
  *   --host  127.0.0.1 = only this computer (default); 0.0.0.0 = reachable from outside, for a published website
- *   --home  folder that holds data/ and config.txt (default: current folder)
- *   --demo  use the fictional demo profile in demo-data/ instead of the real user's data/
+ *   --home  folder that holds accounts/ and config.txt (default: current folder)
+ *   --demo  keep accounts in demo-accounts/ and start every new account with the fictional sample data
+ * Every person signs in; each account has its own private data folder (accounts/u{id}/).
  *   --web   built frontend to serve on the same port (default: ../frontend/dist)
  */
 public class Main {
@@ -48,16 +49,16 @@ public class Main {
             web = home + "/../frontend/dist";
         }
 
-        String dataFolder = home + (demo ? "/demo-data" : "/data");
-        CareEaseSystem system = new CareEaseSystem(dataFolder, home + "/config.txt", demo);
+        String accountsFolder = home + (demo ? "/demo-accounts" : "/accounts");
+        AccountService accounts = new AccountService(accountsFolder, home + "/config.txt", demo);
         try {
-            system.load();
+            accounts.load();
         } catch (DataFileException e) {
-            System.out.println("Could not load the data files: " + e.getMessage());
+            System.out.println("Could not load the accounts file: " + e.getMessage());
             return;
         }
         try {
-            new WebServer(system, web).start(host, port);
+            new WebServer(accounts, web).start(host, port);
         } catch (IOException e) {
             System.out.println("Could not start on port " + port + " (is another program using it?): " + e.getMessage());
             return;
@@ -66,11 +67,11 @@ public class Main {
         System.out.println(" CareEase AI backend running (Java " + System.getProperty("java.version") + ")");
         System.out.println(" API:      http://localhost:" + port + "/api/system/status");
         System.out.println(" App:      http://localhost:" + port + "  (after: npm --prefix frontend run build)");
-        System.out.println(" AI mode:  " + system.getAi().providerName()
-                + (system.getAi().isLive() ? "" : "  (add a key to backend/config.txt for live AI)"));
-        System.out.println(" User:     " + (demo ? "DEMO profile (fictional data)" : "real user"
-                + (system.needsSetup() ? " - set-up screen on first visit" : ": " + system.getProfile().getDisplayName())));
-        System.out.println(" Data:     " + dataFolder + "/*.txt");
+        System.out.println(" AI mode:  " + accounts.getPublicAi().providerName()
+                + (accounts.getPublicAi().isLive() ? "" : "  (add a key to backend/config.txt for live AI)"));
+        System.out.println(" Accounts: " + accounts.getAccounts().size() + " in " + accountsFolder + "/accounts.txt"
+                + (demo ? "  (new accounts start with the fictional demo data)" : ""));
+        System.out.println(" Data:     " + accountsFolder + "/u{id}/*.txt  (one private folder per account)");
         System.out.println("==============================================");
     }
 }

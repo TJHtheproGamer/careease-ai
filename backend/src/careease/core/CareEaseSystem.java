@@ -100,6 +100,8 @@ public class CareEaseSystem {
     private final AlertLog alerts;
     private final EmergencyCardFile emergencyCard;
     private final LabReportParser labParser = new LabReportParser();
+    /** Shared parser for the public "Try it live" preview, which runs before anyone signs in. */
+    private static final LabReportParser PREVIEW_PARSER = new LabReportParser();
     private final LabReportArchive labReports;
     // the RehabVision practice in progress (only one at a time; kept in memory until it is finished)
     private RepCounter activeRehab;
@@ -1133,12 +1135,12 @@ public class CareEaseSystem {
      * summary, clearly labelled. Rules: 1-5000 characters; at least one result line, otherwise UnreadableReportException.
      */
     /** Reads a report exactly like explainReport, but keeps nothing and calls no AI (id 0). */
-    public LabReport previewReport(String text, int lang) throws CareEaseException {
+    public static LabReport previewReport(String text, int lang) throws CareEaseException {
         String clean = checkReportText(text);
-        return new LabReport(0, LocalDateTime.now().withNano(0), LabReport.SAMPLE, clean, labParser.parse(clean));
+        return new LabReport(0, LocalDateTime.now().withNano(0), LabReport.SAMPLE, clean, PREVIEW_PARSER.parse(clean));
     }
 
-    private String checkReportText(String text) throws CareEaseException {
+    private static String checkReportText(String text) throws CareEaseException {
         String clean = text == null ? "" : text.trim();
         if (clean.isEmpty()) {
             throw new InvalidInputException("text", "Type or paste the report text first.");
@@ -1146,7 +1148,7 @@ public class CareEaseSystem {
         if (clean.length() > 5000) {
             throw new InvalidInputException("text", "That text is too long for one report (5000 characters at most).");
         }
-        if (labParser.parse(clean).count == 0) {
+        if (PREVIEW_PARSER.parse(clean).count == 0) {
             throw new UnreadableReportException("No test results were found. Each result should be on its own line, "
                     + "like \"Haemoglobin 10.5 g/dL (12.0 - 15.0)\".");
         }

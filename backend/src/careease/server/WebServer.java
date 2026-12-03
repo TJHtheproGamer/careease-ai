@@ -1,6 +1,10 @@
 package careease.server;
 
+import careease.account.Account;
+import careease.account.AccountService;
+import careease.account.SessionTable;
 import careease.core.CareEaseSystem;
+import careease.exception.AuthException;
 import careease.core.DemoData;
 import careease.core.DoseEntry;
 import careease.exception.CareEaseException;
@@ -41,6 +45,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -52,11 +57,16 @@ import java.time.LocalDateTime;
  * Uses only the HTTP server built into the JDK.
  */
 public class WebServer {
-    private final CareEaseSystem system;
-    private final File webRoot;
+    private static final String SESSION_COOKIE = "ce_session";
 
-    public WebServer(CareEaseSystem system, String webRoot) {
-        this.system = system;
+    private final AccountService accounts;
+    private final File webRoot;
+    /** The signed-in person's own system and account for the request being handled (null when signed out). */
+    private CareEaseSystem system;
+    private Account account;
+
+    public WebServer(AccountService accounts, String webRoot) {
+        this.accounts = accounts;
         this.webRoot = new File(webRoot).getAbsoluteFile();
     }
 
@@ -84,7 +94,21 @@ public class WebServer {
             }
             String body = new String(raw, StandardCharsets.UTF_8);
             Params p = Params.parse(ex.getRequestURI().getRawQuery(), body);
-            String json = route(ex.getRequestMethod(), ex.getRequestURI().getPath(), p);
+            String path = ex.getRequestURI().getPath();
+            String method = ex.getRequestMethod();
+            String token = cookie(ex, SESSION_COOKIE);
+            LocalDateTime now = LocalDateTime.now();
+            account = accounts.accountFor(token, now);
+            system = account == null ? null : accounts.systemFor(account);
+            String json;
+            if (path.startsWith("/api/auth/")) {
+                json = auth(ex, path.substring("/api/auth/".length()), method, p, token, now);
+            } else {
+                if (system == null && !isPublic(path)) {
+                    throw new AuthException("Please sign in to use CareEase.");
+                }
+                json = route(method, path, p);
+            }
             send(ex, json == null ? 204 : 200, json);
         } catch (CareEaseException e) {
             JsonBuilder j = new JsonBuilder().beginObject().field("status", e.getHttpStatus())
@@ -97,7 +121,79 @@ public class WebServer {
             e.printStackTrace();
             send(ex, 500, new JsonBuilder().beginObject().field("status", 500).field("error", "InternalError")
                     .field("message", "Something went wrong on our side. Please try again.").endObject().toString());
+        } finally {
+            // requests are handled one at a time, so these two fields always belong to the current request only
+            system = null;
+            account = null;
         }
+    }
+
+    /** What works before signing in: the landing page's live demo, the impact page and the server status. */
+    private static boolean isPublic(String path) {
+        return path.equals("/api/system/status") || path.equals("/api/system")
+                || path.equals("/api/impact")
+                || path.equals("/api/reports/sample") || path.equals("/api/reports/preview")
+                || path.equals("/api/accessibility/languages");
+    }
+
+    /** /api/auth/... - create an account, sign in, sign out, who am I. */
+    private String auth(HttpExchange ex, String part, String method, Params p, String token, LocalDateTime now)
+            throws CareEaseException {
+        boolean post = method.equals("POST");
+        if (part.equals("signup") && post) {
+            Account a = accounts.signUp(p.get("username", ""), p.get("password", ""));
+            setSession(ex, accounts.startSession(a, now));
+            return meJson(a);
+        }
+        if (part.equals("signin") && post) {
+            Account a = accounts.signIn(p.get("username", ""), p.get("password", ""), now);
+            accounts.signOut(token);
+            setSession(ex, accounts.startSession(a, now));
+            return meJson(a);
+        }
+        if (part.equals("signout") && post) {
+            accounts.signOut(token);
+            ex.getResponseHeaders().add("Set-Cookie", SESSION_COOKIE + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" + secure(ex));
+            return meJson(null);
+        }
+        if (part.equals("me")) {
+            return meJson(account);
+        }
+        throw new NotFoundException("Unknown sign-in request");
+    }
+
+    private String meJson(Account a) {
+        JsonBuilder j = new JsonBuilder().beginObject().field("signedIn", a != null);
+        if (a != null) {
+            j.field("username", a.getUsername()).field("createdOn", a.getCreatedOn());
+        }
+        return j.field("storageMayReset", AccountService.storageMayReset()).endObject().toString();
+    }
+
+    private void setSession(HttpExchange ex, String token) {
+        ex.getResponseHeaders().add("Set-Cookie", SESSION_COOKIE + "=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age="
+                + (SessionTable.DAYS * 24 * 3600) + secure(ex));
+    }
+
+    /** Behind https hosting (the proxy says so) the cookie is only ever sent over https. */
+    private static String secure(HttpExchange ex) {
+        String proto = ex.getRequestHeaders().getFirst("X-Forwarded-Proto");
+        return proto != null && proto.equalsIgnoreCase("https") ? "; Secure" : "";
+    }
+
+    private static String cookie(HttpExchange ex, String name) {
+        String header = ex.getRequestHeaders().getFirst("Cookie");
+        if (header == null) {
+            return null;
+        }
+        String[] parts = header.split(";");
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i].trim();
+            if (part.startsWith(name + "=")) {
+                return part.substring(name.length() + 1);
+            }
+        }
+        return null;
     }
 
     private String route(String method, String path, Params p) throws CareEaseException {
@@ -106,11 +202,12 @@ public class WebServer {
         boolean post = method.equals("POST") || method.equals("PUT");
         boolean delete = method.equals("DELETE");
         String area = seg[0];
-        int lang = Lang.index(p.get("lang", system.getProfile().getLanguage()));
+        int lang = Lang.index(p.get("lang", system == null ? "en" : system.getProfile().getLanguage()));
 
         switch (area) {
             case "system":
-                return Json.status(system);
+                return system == null ? Json.publicStatus(accounts.getPublicAi(), accounts.isDemo())
+                        : Json.status(system, account.getUsername());
             case "dashboard":
                 return Json.dashboard(system);
             case "users":
@@ -478,7 +575,7 @@ public class WebServer {
             // so it is instant, works offline and never adds a fake report to the person's own history
             String text = p.getBool("sample") ? DemoData.SAMPLE_LAB_REPORT : p.get("text", "");
             JsonBuilder j = new JsonBuilder();
-            system.previewReport(text, lang).toJson(j, lang, false);
+            CareEaseSystem.previewReport(text, lang).toJson(j, lang, false);
             return j.toString();
         }
         if (seg.length == 2 && seg[1].equals("explain") && post) {

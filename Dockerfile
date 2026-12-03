@@ -26,10 +26,10 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app/backend
 COPY --from=java /app/backend/out ./out
 COPY --from=web /app/frontend/dist /app/frontend/dist
-RUN useradd --system --home /app careease && mkdir -p /app/backend/demo-data /app/backend/data && chown -R careease /app/backend
+RUN useradd --system --home /app careease && mkdir -p /app/backend/accounts && chown -R careease /app/backend
 USER careease
 ENV PORT=8080
 EXPOSE 8080
-# --demo: a public site is shared by every visitor, so it runs the fictional demo profile (never real health data).
-# Its text files live inside the container and start fresh on every restart or redeploy.
-CMD ["java", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", "out", "careease.Main", "--host", "0.0.0.0", "--web", "/app/frontend/dist", "--demo"]
+# Every visitor signs in; each account keeps its own text files in accounts/u{id}/.
+# On a free host these files live inside the container and start fresh on every restart or redeploy.
+CMD ["java", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", "out", "careease.Main", "--host", "0.0.0.0", "--web", "/app/frontend/dist"]

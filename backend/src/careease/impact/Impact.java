@@ -27,6 +27,7 @@ public final class Impact {
         checkPeople(people);
         JsonBuilder j = new JsonBuilder().beginObject()
                 .field("people", (long) people)
+                .field("signedIn", s != null)
                 .field("minPeople", (long) MIN_PEOPLE)
                 .field("maxPeople", (long) MAX_PEOPLE)
                 .field("estimate", TimeSavedMetric.pick(lang,

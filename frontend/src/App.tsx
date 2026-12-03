@@ -24,6 +24,7 @@ const ReportExplainer = lazy(() => import('./pages/ReportExplainer'))
 const Profile = lazy(() => import('./pages/Profile'))
 const TryLive = lazy(() => import('./pages/TryLive'))
 const Impact = lazy(() => import('./pages/Impact'))
+const Auth = lazy(() => import('./pages/Auth'))
 
 export default function App() {
   return (
@@ -34,6 +35,8 @@ export default function App() {
             <Route path="/" element={<Landing />} />
             <Route path="/welcome" element={<Welcome />} />
             <Route path="/try" element={<Suspense fallback={<div className="stage min-h-dvh" />}><TryLive /></Suspense>} />
+            <Route path="/signin" element={<Suspense fallback={<div className="min-h-dvh" />}><Auth mode="signin" /></Suspense>} />
+            <Route path="/signup" element={<Suspense fallback={<div className="min-h-dvh" />}><Auth mode="signup" /></Suspense>} />
             <Route path="/impact" element={<Suspense fallback={<div className="stage min-h-dvh" />}><Impact /></Suspense>} />
             <Route element={<AppShell />}>
               <Route path="/dashboard" element={<Dashboard />} />

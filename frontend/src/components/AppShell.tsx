@@ -1,12 +1,14 @@
 import { Suspense, useEffect, useState } from 'react'
-import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import clsx from 'clsx'
-import { Accessibility, ChevronRight, CloudOff, House, Languages, Mic, Pill, Siren, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
+import { Accessibility, ChevronRight, CloudOff, House, Languages, LogOut, Mic, Pill, Siren, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
+import { api } from '../lib/api'
+import { AUTH_TEXT } from '../i18n/auth'
 import { UX_TEXT } from '../i18n/ux'
 import { EMERGENCY_TEXT } from '../i18n/emergency'
 import { usePreferences } from '../context/Preferences'
-import { useStatusFailed, useSystemStatus } from '../lib/SystemStatus'
+import { useRefreshStatus, useStatusFailed, useSystemStatus } from '../lib/SystemStatus'
 import { AccessibilityPanel } from './AccessibilityPanel'
 import { ErrorBoundary } from './ErrorBoundary'
 import { HelpButton } from './HelpButton'
@@ -27,11 +29,32 @@ export function Logo({ compact = false }: { compact?: boolean }) {
         <HeartPulse className="size-5" aria-hidden />
       </span>
       {!compact && (
-        <span className="text-lg font-bold tracking-tight">
+        <span className="whitespace-nowrap text-lg font-bold tracking-tight">
           CareEase <span className="text-brand">AI</span>
         </span>
       )}
     </Link>
+  )
+}
+
+/** Ends the session in Java (the cookie is cleared) and goes back to the home page. */
+export function SignOutButton({ className }: { className?: string }) {
+  const { prefs } = usePreferences()
+  const refresh = useRefreshStatus()
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const out = async () => {
+    setBusy(true)
+    try { await api.signOut() } catch { /* already signed out */ }
+    // leave the app screens first, so the sign-in guard does not catch this page on the way out
+    navigate('/', { replace: true })
+    await refresh()
+  }
+  return (
+    <button type="button" onClick={out} disabled={busy}
+      className={clsx('inline-flex min-h-11 items-center gap-2 rounded-xl px-3 font-bold text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-60', className)}>
+      <LogOut className="size-5" aria-hidden /> {AUTH_TEXT[prefs.language].signOut}
+    </button>
   )
 }
 
@@ -70,7 +93,14 @@ export function AppShell() {
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
   }, [])
 
-  // a real user sets up their name first
+  // every screen inside the app needs an account: wait for Java's answer, then send signed-out visitors to sign in
+  if (!status && !failed) {
+    return <div className="grid min-h-dvh place-items-center" role="status"><span className="size-8 animate-spin rounded-full border-4 border-brand-soft border-t-brand" /></div>
+  }
+  if (status && !status.signedIn) {
+    return <Navigate to={'/signin?next=' + encodeURIComponent(location.pathname + location.search)} replace />
+  }
+  // a new account sets up their name first
   if (status?.needsSetup) return <Navigate to="/welcome" replace />
 
   return (
@@ -121,6 +151,14 @@ export function AppShell() {
             {t('disclaimer')}
           </p>
         </div>
+        {status?.username && (
+          <div className="mt-3 flex items-center gap-2 px-2">
+            <span className="min-w-0 flex-1 text-xs text-muted">
+              {AUTH_TEXT[prefs.language].signedInAs}<br /><b className="block truncate text-sm text-ink">{status.username}</b>
+            </span>
+            <SignOutButton className="text-sm" />
+          </div>
+        )}
       </aside>
 
       {/* Top bar */}

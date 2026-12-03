@@ -66,7 +66,14 @@ export interface SystemStatus {
   needsSetup: boolean
   aiAllowed: boolean
   aiKeySet: boolean
+  /** false until the person signs in; the app screens then send them to /signin */
+  signedIn: boolean
+  username?: string
+  /** true on hosting that wipes its disk on restart (Render free plan), so accounts may disappear */
+  storageMayReset: boolean
 }
+
+export interface AuthState { signedIn: boolean; username?: string; createdOn?: string; storageMayReset: boolean }
 
 export type TriageLevelKey = 'EMERGENCY' | 'SEE_DOCTOR' | 'WATCH'
 export interface TriageSymptom { key: string; name: string; redFlag: boolean }
@@ -217,6 +224,8 @@ async function request<T>(path: string, method = 'GET', form?: Record<string, Fo
     throw new ApiError(0, 'Cannot reach the CareEase server. Is the Java backend running?')
   }
   if (res.status === 204) return undefined as T
+  // signed out (or the session ended): let the app know so it can show the sign-in page
+  if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('careease:signed-out'))
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     throw new ApiError(res.status, data?.message ?? `Request failed (${res.status})`, data?.fields ?? undefined)
@@ -235,6 +244,10 @@ const medicationForm = (m: NewMedication) => {
 
 export const api = {
   status: () => request<SystemStatus>('/system/status'),
+  signUp: (username: string, password: string) => request<AuthState>('/auth/signup', 'POST', { username, password }),
+  signIn: (username: string, password: string) => request<AuthState>('/auth/signin', 'POST', { username, password }),
+  signOut: () => request<AuthState>('/auth/signout', 'POST', {}),
+  me: () => request<AuthState>('/auth/me'),
   rename: (displayName: string) => request<{ id: number; displayName: string; consentedOn: string }>('/users', 'POST', { displayName }),
   profile: () => request<{ id: number; displayName: string; consentedOn: string }>('/users'),
   setUp: (displayName: string) => request<{ id: number; displayName: string; consentedOn: string }>('/users', 'POST', { displayName, consent: true }),

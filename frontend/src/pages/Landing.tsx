@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
 import clsx from 'clsx'
 import {
@@ -13,6 +13,7 @@ import { Button } from '../components/ui'
 import { Logo } from '../components/AppShell'
 import { MeshBackdrop } from '../components/stage'
 import { STAGE_TEXT } from '../i18n/stage'
+import { AUTH_TEXT } from '../i18n/auth'
 
 const BRIDGE_STYLE = [
   { icon: ScanLine, tone: 'from-[#0b6d5e] to-[#2fae8f]', soft: 'tone-teal' },
@@ -42,7 +43,7 @@ export default function Landing() {
       <header className="stage sticky top-0 z-30 border-b border-line/50 !bg-canvas/70 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 md:px-8">
           <Logo />
-          <nav className="ml-6 hidden items-center gap-1 md:flex" aria-label="Page">
+          <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Page">
             <a href="#features" className="rounded-xl px-3 py-2 font-semibold text-muted hover:text-ink">{L.navFeatures}</a>
             <a href="#how" className="rounded-xl px-3 py-2 font-semibold text-muted hover:text-ink">{L.navHow}</a>
           </nav>
@@ -59,6 +60,14 @@ export default function Landing() {
             <Button variant="ghost" onClick={() => navigate('/accessibility')} icon={<Accessibility className="size-5" />} aria-label={t('accessibility')}>
               <span className="hidden lg:inline">{t('accessibility')}</span>
             </Button>
+            {status?.signedIn ? (
+              <Link to="/dashboard" className="inline-flex min-h-11 items-center rounded-2xl bg-brand px-4 font-bold text-white">{status.username}</Link>
+            ) : (
+              <>
+                <Link to="/signin" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-2xl px-3 font-bold text-ink hover:bg-surface-2">{AUTH_TEXT[prefs.language].tabSignIn}</Link>
+                <Link to="/signup" className="hidden min-h-11 items-center whitespace-nowrap rounded-2xl bg-brand px-4 font-bold text-white sm:inline-flex">{AUTH_TEXT[prefs.language].tabSignUp}</Link>
+              </>
+            )}
           </div>
         </div>
       </header>

@@ -23,6 +23,10 @@ interface PreferencesContextValue {
   /** Speaks text in the user's language (always available; Voice Mode adds automatic read-outs). */
   speak: (text: string, lang?: Lang) => void
   synced: boolean
+  /** after signing in: take the preferences saved in that account */
+  reloadFromServer: () => Promise<void>
+  /** after creating an account: keep the language and look chosen before signing up */
+  pushToServer: () => Promise<void>
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null)
@@ -44,14 +48,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState<Preferences>(loadLocal)
   const [synced, setSynced] = useState(false)
 
-  useEffect(() => {
-    api.preferences()
-      .then((server) => {
-        setPrefs((prev) => ({ ...prev, ...server }))
-        setSynced(true)
-      })
-      .catch(() => setSynced(false))
-  }, [])
+  const reloadFromServer = useCallback(() => api.preferences()
+    .then((server) => {
+      setPrefs((prev) => ({ ...prev, ...server }))
+      setSynced(true)
+    })
+    .catch(() => setSynced(false)), [])
+
+  useEffect(() => { reloadFromServer() }, [reloadFromServer])
 
   // Reflect preferences on <html> so CSS can scale and recolour the whole app.
   useEffect(() => {
@@ -74,13 +78,19 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const pushToServer = useCallback(async () => {
+    await api.savePreferences(prefs).then(() => setSynced(true)).catch(() => setSynced(false))
+  }, [prefs])
+
   const value = useMemo<PreferencesContextValue>(() => ({
     prefs,
     update,
     synced,
+    reloadFromServer,
+    pushToServer,
     t: (key) => STRINGS[prefs.language][key] ?? STRINGS.en[key],
     speak: (text, lang) => speakRaw(text, lang ?? prefs.language),
-  }), [prefs, update, synced])
+  }), [prefs, update, synced, reloadFromServer, pushToServer])
 
   return (
     <PreferencesContext.Provider value={value}>

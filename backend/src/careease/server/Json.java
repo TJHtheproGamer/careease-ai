@@ -17,7 +17,25 @@ final class Json {
     private Json() {
     }
 
-    static String status(CareEaseSystem s) {
+    /** Status before anyone signs in: is the server up, is AI set up, may accounts reset on this hosting. */
+    static String publicStatus(careease.ai.AiService ai, boolean demo) {
+        ai.reload();
+        return new JsonBuilder().beginObject()
+                .field("status", "ok")
+                .field("backend", "Java " + System.getProperty("java.version") + " (com.sun.net.httpserver, text files)")
+                .field("aiProvider", ai.providerName())
+                .field("aiModel", ai.modelName())
+                .field("demoMode", !ai.isLive())
+                .field("mode", demo ? "demo" : "real")
+                .field("signedIn", false)
+                .field("needsSetup", false)
+                .field("aiAllowed", true)
+                .field("aiKeySet", !ai.providerName().equals("DEMO"))
+                .field("storageMayReset", careease.account.AccountService.storageMayReset())
+                .endObject().toString();
+    }
+
+    static String status(CareEaseSystem s, String username) {
         s.getAi().reload();
         boolean demo = !s.getAi().isLive();
         String aiState = demo ? "demo" : "live";
@@ -31,6 +49,9 @@ final class Json {
                 .field("needsSetup", s.needsSetup())
                 .field("aiAllowed", s.getAi().isAllowed())
                 .field("aiKeySet", !s.getAi().providerName().equals("DEMO"))
+                .field("signedIn", true)
+                .field("username", username)
+                .field("storageMayReset", careease.account.AccountService.storageMayReset())
                 .key("features").beginObject()
                 .field("prescriptionOcr", aiState)
                 .field("prescriptionRules", "java")

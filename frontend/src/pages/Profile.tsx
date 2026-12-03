@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
-import { Accessibility, ArrowRight, Droplet, FileHeart, HeartPulse, Moon, Pill, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react'
+import { Accessibility, ArrowRight, Droplet, FileHeart, HeartPulse, KeyRound, Moon, Pill, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react'
+import { AUTH_TEXT } from '../i18n/auth'
+import { SignOutButton } from '../components/AppShell'
 import { api, ApiError, formatTime } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { usePreferences } from '../context/Preferences'
@@ -64,6 +66,13 @@ export default function Profile() {
             <Button type="submit" disabled={!name.trim()}>{saved ? u.saved : u.save}</Button>
           </form>
           {nameError && <p className="mt-2 text-sm font-semibold text-danger">{nameError}</p>}
+          {status?.username && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-2 px-4 py-2">
+              <span className="flex items-center gap-2 text-sm text-muted"><KeyRound className="size-4" aria-hidden />
+                {AUTH_TEXT[prefs.language].signedInAs} <b className="text-ink">{status.username}</b></span>
+              <SignOutButton className="text-sm" />
+            </div>
+          )}
           {profile.data?.consentedOn && (
             <p className="mt-3 flex items-center gap-2 text-sm text-muted"><ShieldCheck className="size-4 text-ok" aria-hidden />
               {u.agree} · {new Date(profile.data.consentedOn).toLocaleDateString(LOCALE[prefs.language], { day: 'numeric', month: 'long', year: 'numeric' })}</p>

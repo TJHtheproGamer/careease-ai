@@ -6,6 +6,8 @@ backend/config.txt
 backend/out/
 backend/data/
 backend/demo-data/
+backend/accounts/
+backend/demo-accounts/
 
 # Frontend
 frontend/node_modules/
