@@ -58,15 +58,15 @@ export function PhoneReminders({ href, lang, forName, className }: { href: strin
   const x = TEXT[lang]
   const [open, setOpen] = useState(false)
   return (
-    <div className={clsx('rounded-2xl border border-line bg-surface-2/50 p-3', className)}>
-      <div className="flex flex-wrap items-center gap-2">
+    <div className={clsx('rounded-2xl border border-line bg-surface-2/50 p-2 sm:p-3', className)}>
+      <div className="flex items-center gap-1.5 sm:gap-2">
         <a href={`${href}?lang=${lang}`}
-          className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 font-extrabold text-white shadow-[0_8px_20px_-10px_var(--brand)] hover:bg-brand-strong">
+          className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-3 text-sm font-extrabold text-white sm:min-h-12 sm:px-4 sm:text-base shadow-[0_8px_20px_-10px_var(--brand)] hover:bg-brand-strong">
           <BellRing className="size-5" aria-hidden /> {forName ? x.family(forName) : x.button}
         </a>
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-          className="inline-flex min-h-12 items-center gap-1 rounded-xl px-3 text-sm font-bold text-muted hover:bg-surface hover:text-ink">
-          <Smartphone className="size-4" aria-hidden /> {x.how}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-2 text-sm font-bold text-muted hover:bg-surface hover:text-ink sm:min-h-12 sm:px-3">
+          <Smartphone className="size-4" aria-hidden /> <span className="sr-only sm:not-sr-only">{x.how}</span>
           <ChevronDown className={clsx('size-4 transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
       </div>

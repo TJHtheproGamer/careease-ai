@@ -34,9 +34,9 @@ function ProgressRing({ value, max, label, color }: { value: number; max: number
   const r = 30
   const c = 2 * Math.PI * r
   return (
-    <div className="flex flex-col items-center gap-2 text-center">
-      <div className="relative size-20">
-        <svg viewBox="0 0 72 72" className="size-20 -rotate-90" aria-hidden>
+    <div className="flex flex-col items-center gap-1.5 text-center sm:gap-2">
+      <div className="relative size-16 sm:size-20">
+        <svg viewBox="0 0 72 72" className="size-16 -rotate-90 sm:size-20" aria-hidden>
           <circle cx="36" cy="36" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="8" />
           <motion.circle
             cx="36" cy="36" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round"
@@ -46,9 +46,9 @@ function ProgressRing({ value, max, label, color }: { value: number; max: number
             transition={{ duration: 1, ease: 'easeOut' }}
           />
         </svg>
-        <div className="absolute inset-0 grid place-items-center text-lg font-extrabold">{value}/{max}</div>
+        <div className="absolute inset-0 grid place-items-center text-base font-extrabold sm:text-lg">{value}/{max}</div>
       </div>
-      <div className="text-sm font-semibold text-muted">{label}</div>
+      <div className="text-xs font-semibold leading-tight text-muted sm:text-sm">{label}</div>
     </div>
   )
 }
@@ -98,29 +98,29 @@ export default function Dashboard() {
   ]
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 sm:gap-6">
       {/* hero: greeting and the one thing to do next */}
       <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-        className="bg-hero relative overflow-hidden rounded-[2rem] p-5 text-white shadow-lift md:p-8">
+        className="bg-hero relative overflow-hidden rounded-3xl p-4 text-white shadow-lift sm:rounded-[2rem] sm:p-5 md:p-8">
         <div className="dot-grid absolute inset-0 opacity-50" aria-hidden />
         <div className="hero-glow -right-10 -top-24 size-72" aria-hidden />
         <div className="absolute -bottom-24 left-1/3 size-64 rounded-full bg-white/10 blur-2xl" aria-hidden />
-        <div className="relative grid gap-6 lg:grid-cols-[1fr_minmax(0,24rem)] lg:items-center">
+        <div className="relative grid gap-3 sm:gap-6 lg:grid-cols-[1fr_minmax(0,24rem)] lg:items-center">
           <div>
             <p className="text-sm font-semibold capitalize text-white/80">{today}</p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">{greeting}</h1>
+              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl md:text-4xl">{greeting}</h1>
               {sysStatus?.mode === 'demo' && <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold">{t('demoProfile')}</span>}
             </div>
-            <p className="mt-2 text-white/85">{t('dashboardIntro')}</p>
+            <p className="mt-2 hidden text-white/85 sm:block">{t('dashboardIntro')}</p>
             <SpeakButton
               label={t('readAloud')}
-              className="mt-4 !bg-white/15 !text-white hover:!bg-white/25"
+              className="mt-2 !bg-white/15 !text-white hover:!bg-white/25 sm:mt-4"
               text={`${greeting}. ${t('todaysMedicine')}: ${pending.map((d) => `${d.medicationName}`).join(', ') || t('noDoses')}`}
             />
           </div>
 
-          <div className="rounded-3xl bg-surface p-5 text-ink shadow-lift">
+          <div className="rounded-2xl bg-surface p-3.5 text-ink shadow-lift sm:rounded-3xl sm:p-5">
             {loading && !data ? (
               <Skeleton className="h-28" />
             ) : next ? (
@@ -129,8 +129,8 @@ export default function Dashboard() {
                   <p className="text-sm font-bold uppercase tracking-wide text-muted">{h.nextDose}</p>
                   {next.status === 'DUE' && <Badge tone="warn">{h.dueNow}</Badge>}
                 </div>
-                <div className="mt-3 flex items-center gap-3">
-                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Pill className="size-6" aria-hidden /></span>
+                <div className="mt-2 flex items-center gap-3 sm:mt-3">
+                  <span className="grid size-10 sm:size-12 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand"><Pill className="size-6" aria-hidden /></span>
                   <div className="min-w-0">
                     <p className="truncate text-xl font-extrabold">{next.medicationName}</p>
                     <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-muted">
@@ -141,13 +141,13 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <button onClick={takeNext} disabled={marking}
-                  className="mt-4 flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 py-3 text-lg font-extrabold text-white shadow-[0_10px_24px_-12px_var(--brand)] transition-all hover:bg-brand-strong active:scale-[0.98] disabled:opacity-60">
+                  className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand px-4 py-2.5 text-base font-extrabold sm:mt-4 sm:min-h-13 sm:py-3 sm:text-lg text-white shadow-[0_10px_24px_-12px_var(--brand)] transition-all hover:bg-brand-strong active:scale-[0.98] disabled:opacity-60">
                   <Check className="size-6" aria-hidden /> {t('markTaken')}
                 </button>
               </>
             ) : data && data.todaysDoses.length > 0 ? (
               <div className="flex items-center gap-4">
-                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-ok-soft text-ok"><PartyPopper className="size-7" aria-hidden /></span>
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ok-soft text-ok sm:size-14"><PartyPopper className="size-6 sm:size-7" aria-hidden /></span>
                 <div><p className="text-lg font-extrabold">{h.allDone}</p><p className="text-sm text-muted">{h.allDoneBody}</p></div>
               </div>
             ) : (
@@ -164,13 +164,13 @@ export default function Dashboard() {
 
       {/* quick actions */}
       <section aria-labelledby="quick-title">
-        <h2 id="quick-title" className="mb-3 text-lg font-extrabold">{h.quickTitle}</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <h2 id="quick-title" className="mb-2 text-base font-extrabold sm:mb-3 sm:text-lg">{h.quickTitle}</h2>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6">
           {quick.map(({ to, label, icon: Icon, tone }, i) => (
             <motion.div key={to} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.04 }}>
-              <Link to={to} className="lift flex h-full flex-col items-start gap-3 rounded-3xl border border-line/80 bg-surface p-4 shadow-card">
-                <span className={clsx('grid size-11 place-items-center rounded-2xl', tone)}><Icon className="size-[1.35rem]" aria-hidden /></span>
-                <span className="font-bold leading-tight">{label}</span>
+              <Link to={to} className="lift flex h-full flex-col items-center gap-1.5 rounded-2xl border border-line/80 bg-surface px-1.5 py-2.5 text-center shadow-card sm:items-start sm:gap-3 sm:rounded-3xl sm:p-4 sm:text-left">
+                <span className={clsx('grid size-9 place-items-center rounded-xl sm:size-11 sm:rounded-2xl', tone)}><Icon className="size-5 sm:size-[1.35rem]" aria-hidden /></span>
+                <span className="text-[0.8rem] font-bold leading-tight sm:text-base">{label}</span>
               </Link>
             </motion.div>
           ))}
@@ -183,8 +183,8 @@ export default function Dashboard() {
           loading={loading && !data} onDose={updateDose} />
 
         {/* Progress */}
-        <Card className="p-5 lg:col-span-2">
-          <h2 className="mb-5 text-lg font-extrabold">{t('recoveryProgress')}</h2>
+        <Card className="p-4 sm:p-5 lg:col-span-2">
+          <h2 className="mb-3 text-base font-extrabold sm:mb-5 sm:text-lg">{t('recoveryProgress')}</h2>
           {data ? (
             <div className="grid grid-cols-3 gap-2">
               <ProgressRing value={data.progress.dosesTaken} max={data.progress.dosesToday} label={t('dosesTakenToday')} color="var(--brand)" />

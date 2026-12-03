@@ -198,7 +198,7 @@ export function AppShell() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8"
+            className="mx-auto max-w-6xl px-3 py-4 sm:px-4 sm:py-6 md:px-8 md:py-8"
           >
             <ErrorBoundary key={pageKey}>
               <Suspense fallback={<div className="grid min-h-[40vh] place-items-center" role="status"><span className="size-8 animate-spin rounded-full border-4 border-brand-soft border-t-brand" /></div>}>

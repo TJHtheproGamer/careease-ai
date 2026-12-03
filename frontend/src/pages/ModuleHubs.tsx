@@ -13,14 +13,14 @@ interface Tile { to: string; title: string; desc: string; icon: ReactNode; tone:
 function HubHero({ title, subtitle, icon, gradient }: { title: string; subtitle: string; icon: ReactNode; gradient: string }) {
   return (
     <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-      className={clsx('relative mb-6 overflow-hidden rounded-[2rem] bg-gradient-to-br p-6 text-white shadow-lift md:p-8', gradient)}>
+      className={clsx('relative mb-4 overflow-hidden rounded-3xl bg-gradient-to-br p-4 text-white shadow-lift sm:mb-6 sm:rounded-[2rem] sm:p-6 md:p-8', gradient)}>
       <div className="dot-grid absolute inset-0 opacity-50" aria-hidden />
       <div className="absolute -right-12 -top-16 size-60 rounded-full bg-white/10 blur-2xl" aria-hidden />
       <div className="relative flex items-center gap-4">
-        <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/20 backdrop-blur">{icon}</div>
+        <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/20 backdrop-blur sm:size-14">{icon}</div>
         <div>
-          <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">{title}</h1>
-          <p className="mt-1 max-w-2xl text-white/85">{subtitle}</p>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl md:text-4xl">{title}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-white/85 sm:text-base">{subtitle}</p>
         </div>
       </div>
     </motion.header>
@@ -29,15 +29,15 @@ function HubHero({ title, subtitle, icon, gradient }: { title: string; subtitle:
 
 function TileGrid({ tiles }: { tiles: Tile[] }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-2.5 sm:gap-4 md:grid-cols-2">
       {tiles.map((tile, i) => (
         <motion.div key={tile.to} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
           className={clsx(tile.wide && 'md:col-span-2')}>
-          <Link to={tile.to} className="group lift flex h-full items-start gap-4 rounded-3xl border border-line/80 bg-surface p-5 shadow-card">
-            <div className={clsx('grid size-13 shrink-0 place-items-center rounded-2xl', tile.tone)}>{tile.icon}</div>
+          <Link to={tile.to} className="group lift flex h-full items-center gap-3 rounded-2xl border border-line/80 bg-surface p-3 shadow-card sm:items-start sm:gap-4 sm:rounded-3xl sm:p-5">
+            <div className={clsx('grid size-11 shrink-0 place-items-center rounded-2xl sm:size-13', tile.tone)}>{tile.icon}</div>
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-extrabold">{tile.title}</h2>
-              <p className="mt-1 text-sm text-muted">{tile.desc}</p>
+              <h2 className="text-base font-extrabold sm:text-lg">{tile.title}</h2>
+              <p className="mt-0.5 line-clamp-2 text-sm text-muted sm:mt-1 sm:line-clamp-none">{tile.desc}</p>
             </div>
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-muted transition-colors group-hover:bg-brand group-hover:text-white">
               <ArrowRight className="size-4" aria-hidden />

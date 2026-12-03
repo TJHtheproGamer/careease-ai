@@ -52,32 +52,32 @@ export function TodayTodo({ doses, totalDoses, visits, loading, onDose }: {
   const nextIndex = items.findIndex((i) => !i.done)
 
   return (
-    <Card className="p-5 lg:col-span-3">
+    <Card className="p-4 sm:p-5 lg:col-span-3">
       {/* header: title, progress and the two places to see everything */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-2xl bg-brand-soft text-brand"><ListChecks className="size-6" aria-hidden /></span>
+          <span className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand sm:size-11 sm:rounded-2xl"><ListChecks className="size-5 sm:size-6" aria-hidden /></span>
           <div>
             <h2 className="text-lg font-extrabold leading-tight">{x.title}</h2>
             <p className="text-sm font-semibold text-muted">{total === 0 ? x.nothing : done === total ? x.allDone : x.done(done, total)}</p>
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <Link to="/medibridge/reminders" className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-bold text-ink hover:border-brand/50 hover:text-brand">
+          <Link to="/medibridge/reminders" className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs font-bold text-ink hover:border-brand/50 sm:px-3 sm:text-sm hover:text-brand">
             <Pill className="size-3.5" aria-hidden />{x.medicines}
           </Link>
-          <Link to="/medibridge/appointments" className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-bold text-ink hover:border-amber-400/60 hover:text-amber-300">
+          <Link to="/medibridge/appointments" className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs font-bold text-ink hover:border-amber-400/60 sm:px-3 sm:text-sm hover:text-amber-300">
             <CalendarCheck className="size-3.5" aria-hidden />{x.appointments}
           </Link>
         </div>
       </div>
       {total > 0 && (
-        <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={x.done(done, total)}>
+        <div className="mt-3 h-2 overflow-hidden sm:mt-4 rounded-full bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={x.done(done, total)}>
           <motion.div className="h-full rounded-full bg-gradient-to-r from-brand to-emerald-300" initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.6, ease: 'easeOut' }} />
         </div>
       )}
 
-      <div className="mt-5">
+      <div className="mt-3 sm:mt-5">
         {loading ? (
           <div className="flex flex-col gap-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>
         ) : items.length === 0 ? (
@@ -98,9 +98,9 @@ export function TodayTodo({ doses, totalDoses, visits, loading, onDose }: {
               return (
                 <motion.li key={item.kind + (item.kind === 'dose' ? item.dose.reminderId : item.visit.id)}
                   layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
-                  className="grid grid-cols-[4.25rem_1.75rem_1fr] gap-x-2 sm:grid-cols-[5rem_2rem_1fr]">
+                  className="grid grid-cols-[3.4rem_1.5rem_1fr] gap-x-1.5 sm:grid-cols-[5rem_2rem_1fr] sm:gap-x-2">
                   {/* time */}
-                  <p className={clsx('pt-3 text-right text-sm font-bold tabular-nums', item.done ? 'text-muted' : isNext ? 'text-ink' : 'text-muted')}>{time}</p>
+                  <p className={clsx('pt-2.5 text-right text-xs font-bold tabular-nums sm:pt-3 sm:text-sm', item.done ? 'text-muted' : isNext ? 'text-ink' : 'text-muted')}>{time}</p>
                   {/* rail */}
                   <div className="relative flex justify-center">
                     {!last && <span className={clsx('absolute top-9 bottom-0 w-0.5', item.done ? 'bg-ok/50' : 'bg-line')} aria-hidden />}
@@ -126,7 +126,7 @@ export function TodayTodo({ doses, totalDoses, visits, loading, onDose }: {
           </ol>
         )}
       </div>
-      {!loading && items.length > 0 && <PhoneReminders href="/api/calendar.ics" lang={prefs.language} className="mt-4" />}
+      {!loading && items.length > 0 && <PhoneReminders href="/api/calendar.ics" lang={prefs.language} className="mt-3 sm:mt-4" />}
     </Card>
   )
 }
@@ -147,7 +147,7 @@ function DoseStep({ dose, isNext, onChange, text: x, speakTaken }: {
   }
   const spoken = [formatTime(dose.time), dose.medicationName, dose.dosage, dose.instructions].filter(Boolean).join('. ')
   return (
-    <div className={clsx('flex flex-wrap items-center gap-3 rounded-2xl border p-3 transition-colors sm:flex-nowrap',
+    <div className={clsx('flex items-center gap-2 rounded-2xl border p-2.5 transition-colors sm:gap-3 sm:p-3',
       taken ? 'border-transparent bg-ok-soft/60'
         : dose.status === 'DUE' ? 'border-warn/40 bg-warn-soft'
           : isNext ? 'border-brand/40 bg-brand-soft/40' : 'border-line bg-surface-2/50')}>
@@ -159,12 +159,12 @@ function DoseStep({ dose, isNext, onChange, text: x, speakTaken }: {
         </div>
         {(dose.label || dose.instructions) && <p className="mt-0.5 truncate text-sm text-muted">{[dose.label, dose.instructions].filter(Boolean).join(' · ')}</p>}
       </div>
-      <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
+      <div className="flex shrink-0 items-center gap-1">
         <SpeakButton text={spoken} />
         <button onClick={toggle} disabled={busy} aria-pressed={taken}
-          className={clsx('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-sm font-bold transition-colors disabled:opacity-60',
+          className={clsx('inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-bold transition-colors disabled:opacity-60 sm:px-3.5',
             taken ? 'text-ok hover:bg-surface' : 'bg-brand text-white hover:bg-brand-strong')}>
-          {taken ? x.undo : <><Check className="size-4" aria-hidden />{x.take}</>}
+          {taken ? x.undo : <><Check className="size-5 sm:size-4" aria-hidden /><span className="sr-only sm:not-sr-only">{x.take}</span></>}
         </button>
       </div>
     </div>
@@ -174,12 +174,12 @@ function DoseStep({ dose, isNext, onChange, text: x, speakTaken }: {
 function VisitStep({ visit, done, isNext, text: x, time }: { visit: Appointment; done: boolean; isNext: boolean; text: typeof TEXT.en; time: string }) {
   return (
     <Link to="/medibridge/appointments"
-      className={clsx('group flex items-center gap-3 rounded-2xl border p-3 transition-colors',
+      className={clsx('group flex items-center gap-2 rounded-2xl border p-2.5 transition-colors sm:gap-3 sm:p-3',
         done ? 'border-transparent bg-surface-2/50' : 'border-amber-400/35 bg-amber-400/[0.07] hover:border-amber-400/60')}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {isNext && !done && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wide text-[#3a2600]">{x.nextUp}</span>}
-          <span className={clsx('font-bold', done && 'text-muted')}>{visit.title}</span>
+          <span className={clsx('min-w-0 truncate font-bold', done && 'text-muted')}>{visit.title}</span>
         </div>
         <p className="mt-0.5 flex items-center gap-1 truncate text-sm text-muted">
           <MapPin className="size-3.5 shrink-0" aria-hidden />

@@ -73,18 +73,18 @@ export function PageHeader({ title, subtitle, back, actions, icon }: {
 }) {
   const { t } = usePreferences()
   return (
-    <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
       <div>
         {back && (
-          <Link to={back} className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm font-semibold text-muted shadow-card hover:text-ink">
+          <Link to={back} className="mb-2 sm:mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm font-semibold text-muted shadow-card hover:text-ink">
             <ArrowLeft className="size-4" aria-hidden /> {t('back')}
           </Link>
         )}
         <div className="flex items-center gap-3">
-          {icon && <div className="bg-hero grid size-12 shrink-0 place-items-center rounded-2xl text-white shadow-[0_10px_24px_-12px_var(--brand)]">{icon}</div>}
+          {icon && <div className="bg-hero grid size-10 sm:size-12 shrink-0 place-items-center rounded-2xl text-white shadow-[0_10px_24px_-12px_var(--brand)]">{icon}</div>}
           <h1 className="text-2xl font-extrabold tracking-tight md:text-[2rem]">{title}</h1>
         </div>
-        {subtitle && <p className="mt-2 max-w-2xl text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-1.5 max-w-2xl text-sm text-muted sm:mt-2 sm:text-base">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </motion.header>
