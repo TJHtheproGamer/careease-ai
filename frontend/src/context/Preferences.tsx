@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { api, type Lang, type Preferences } from '../lib/api'
-import { speak as speakRaw } from '../lib/speech'
+import { setSpeechPace, speak as speakRaw } from '../lib/speech'
 import { STRINGS, type StringKey } from '../i18n/strings'
 
 const STORAGE_KEY = 'careease.preferences'
@@ -61,6 +61,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement
     root.classList.toggle('elderly', prefs.elderlyMode)
+    setSpeechPace(prefs.elderlyMode)
     root.classList.toggle('contrast', prefs.highContrast || prefs.elderlyMode)
     root.classList.toggle('reduce-motion', prefs.reduceMotion)
     // High contrast (and Elderly Mode, which turns it on) always wins over dark mode

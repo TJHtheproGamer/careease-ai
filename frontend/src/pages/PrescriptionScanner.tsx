@@ -5,6 +5,7 @@ import clsx from 'clsx'
 import { AlertTriangle, Bell, Camera, Check, ClipboardType, FileText, RotateCcw, ScanLine, Sparkles } from 'lucide-react'
 import { api, ApiError, formatTime, type Lang, type Prescription, type RxItem } from '../lib/api'
 import { shrinkImage } from '../lib/image'
+import { useDraft } from '../lib/useDraft'
 import { useAsync } from '../lib/useAsync'
 import { useNoAiKey, useSystemStatus } from '../lib/SystemStatus'
 import { usePreferences } from '../context/Preferences'
@@ -182,7 +183,7 @@ export default function PrescriptionScanner() {
   const status = useSystemStatus()
   const [params, setParams] = useSearchParams()
   const [mode, setMode] = useState<Mode>('text')
-  const [text, setText] = useState('')
+  const [text, setText, clearDraft] = useDraft('prescription') // kept on this device until it is read
   const [isSample, setIsSample] = useState(false)
   const [photo, setPhoto] = useState<string | null>(null)
   const [lang, setLang] = useState<Lang>(prefs.language)
@@ -227,6 +228,7 @@ export default function PrescriptionScanner() {
     try {
       const result = mode === 'photo' && photo ? await api.scanImage(photo, lang) : await api.scanText(text, lang, isSample)
       setRx(result)
+      clearDraft()
       setParams({ id: String(result.id) }, { replace: true })
       recent.reload()
     } catch (e) {

@@ -2,8 +2,8 @@ import { Link, useNavigate } from 'react-router'
 import { motion, useReducedMotion } from 'framer-motion'
 import clsx from 'clsx'
 import {
-  Accessibility, AlarmClock, ArrowRight, Check, Contrast, Eye, Globe, Languages, Mic, ScanLine,
-  FileText, PlayCircle, ShieldCheck, Sparkles, Sprout, TriangleAlert, Volume2,
+  AlarmClock, ArrowRight, Check, Contrast, Eye, Globe, Languages, Mic, ScanLine,
+  FileText, HeartPulse, PlayCircle, ShieldCheck, Sparkles, Sprout, TriangleAlert, Volume2,
 } from 'lucide-react'
 import { usePreferences } from '../context/Preferences'
 import { LANGUAGES } from '../i18n/strings'
@@ -57,9 +57,6 @@ export default function Landing() {
                 </button>
               ))}
             </div>
-            <Button variant="ghost" onClick={() => navigate('/accessibility')} icon={<Accessibility className="size-5" />} aria-label={t('accessibility')}>
-              <span className="hidden lg:inline">{t('accessibility')}</span>
-            </Button>
             {status?.signedIn ? (
               <Link to="/dashboard" className="inline-flex min-h-11 items-center rounded-2xl bg-brand px-4 font-bold text-white">{status.username}</Link>
             ) : (
@@ -86,19 +83,32 @@ export default function Landing() {
               <span className="text-gradient">{S.head2}</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted md:text-xl">{S.sub}</p>
-            <div className="mt-9 flex flex-wrap items-center gap-3">
+            {/* the main step: open the app (sign in first when needed) */}
+            <motion.button onClick={() => start(false)} whileHover={reduce ? undefined : { y: -2 }} whileTap={{ scale: 0.98 }}
+              className="glow-btn group mt-9 flex w-full items-center gap-4 rounded-3xl bg-brand p-3 pr-5 text-left text-white sm:w-auto sm:min-w-[26rem]">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/15 md:size-16">
+                <HeartPulse className="size-7 md:size-8" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-2xl font-extrabold leading-tight md:text-3xl">{S.openApp}</span>
+                <span className="mt-0.5 block text-sm font-semibold text-white/80 md:text-base">{S.openAppSub}</span>
+              </span>
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-brand transition-transform group-hover:translate-x-1">
+                <ArrowRight className="size-6" aria-hidden />
+              </span>
+            </motion.button>
+
+            {/* smaller ways to look around first */}
+            <p className="mt-6 text-sm font-bold uppercase tracking-wide text-muted">{S.orFirst}</p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
               <button onClick={() => navigate(`/try?lang=${prefs.language}`)}
-                className="glow-btn inline-flex min-h-16 items-center gap-2 rounded-2xl bg-brand px-8 text-xl font-extrabold text-white">
-                {S.tryLive} <ArrowRight className="size-6" aria-hidden />
+                className="press glass inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 font-bold transition-colors hover:text-brand">
+                <Sparkles className="size-5 text-brand" aria-hidden /> {S.tryLive}
               </button>
               <button onClick={() => navigate('/try?demo=1')}
-                className="press glass inline-flex min-h-16 items-center gap-2 rounded-2xl px-5 text-lg font-bold">
-                <PlayCircle className="size-6 text-coral" aria-hidden /> {S.watchDemo}
+                className="press glass inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 font-bold transition-colors hover:text-coral">
+                <PlayCircle className="size-5 text-coral" aria-hidden /> {S.watchDemo}
               </button>
-            </div>
-            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold">
-              <button onClick={() => start(false)} className="inline-flex min-h-11 items-center gap-1 text-brand hover:underline">{S.openApp} <ArrowRight className="size-4" aria-hidden /></button>
-              <button onClick={() => start(true)} className="inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-ink"><Eye className="size-4" aria-hidden /> {t('getStartedElderly')}</button>
             </div>
             <div className="mt-6 grid grid-cols-4 gap-1 rounded-2xl border border-line bg-surface p-1 sm:hidden" role="radiogroup" aria-label="Language">
               {LANGUAGES.map((l) => (
@@ -251,8 +261,7 @@ export default function Landing() {
             <h2 className="mt-5 text-3xl font-extrabold md:text-4xl">{L.ctaTitle}</h2>
             <p className="mt-2 text-lg text-muted">{L.ctaBody}</p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Button size="lg" onClick={() => start(true)} icon={<Eye className="size-5" />}>{t('getStartedElderly')}</Button>
-              <Button size="lg" variant="secondary" onClick={() => start(false)}>{L.open} <ArrowRight className="size-5" aria-hidden /></Button>
+              <Button size="lg" onClick={() => start(false)}>{L.open} <ArrowRight className="size-5" aria-hidden /></Button>
             </div>
           </motion.div>
         </section>

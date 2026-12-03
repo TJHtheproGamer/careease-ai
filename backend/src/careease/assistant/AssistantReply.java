@@ -27,6 +27,11 @@ public class AssistantReply {
     }
     public String getText() { return text; }
 
+    /** The same reply with one more sentence at the end (for example a calm safety line). */
+    public AssistantReply withExtra(String sentence) {
+        return new AssistantReply(intent, text + " " + sentence, navigate, action).inLanguage(language);
+    }
+
     public String toJson(String heard) {
         return new JsonBuilder().beginObject().field("heard", heard).field("intent", intent).field("reply", text)
                 .field("navigate", navigate).field("action", action)

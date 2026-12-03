@@ -96,7 +96,9 @@ public class AiService {
         if (!allowed) {
             throw new AIServiceException("AI is turned off in your privacy settings.");
         }
-        String answer = provider.askText(instructions, question);
+        // every text feature except translation speaks in the same calm, plain, senior-friendly way
+        String rules = SeniorStyle.usesSystemPrompt(feature) ? SeniorStyle.withSystemPrompt(instructions) : instructions;
+        String answer = provider.askText(rules, question);
         log(feature, question, answer);
         return answer;
     }

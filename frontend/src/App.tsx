@@ -19,12 +19,14 @@ const RehabVision = lazy(() => import('./pages/RehabVision'))
 const MindGarden = lazy(() => import('./pages/mindgarden/MindGardenApp'))
 const BookAppointment = lazy(() => import('./pages/BookAppointment'))
 const Caregiver = lazy(() => import('./pages/Caregiver'))
+const MyAppointments = lazy(() => import('./pages/MyAppointments'))
 const EmergencyMode = lazy(() => import('./pages/EmergencyMode'))
 const ReportExplainer = lazy(() => import('./pages/ReportExplainer'))
 const Profile = lazy(() => import('./pages/Profile'))
 const TryLive = lazy(() => import('./pages/TryLive'))
 const Impact = lazy(() => import('./pages/Impact'))
 const Auth = lazy(() => import('./pages/Auth'))
+const FamilySite = lazy(() => import('./pages/FamilySite'))
 
 export default function App() {
   return (
@@ -37,6 +39,9 @@ export default function App() {
             <Route path="/try" element={<Suspense fallback={<div className="stage min-h-dvh" />}><TryLive /></Suspense>} />
             <Route path="/signin" element={<Suspense fallback={<div className="min-h-dvh" />}><Auth mode="signin" /></Suspense>} />
             <Route path="/signup" element={<Suspense fallback={<div className="min-h-dvh" />}><Auth mode="signup" /></Suspense>} />
+            {/* the caregiver site: family open it with a private link or code, no account needed */}
+            <Route path="/family" element={<Suspense fallback={<div className="min-h-dvh" />}><FamilySite /></Suspense>} />
+            <Route path="/family/:link" element={<Suspense fallback={<div className="min-h-dvh" />}><FamilySite /></Suspense>} />
             <Route path="/impact" element={<Suspense fallback={<div className="stage min-h-dvh" />}><Impact /></Suspense>} />
             <Route element={<AppShell />}>
               <Route path="/dashboard" element={<Dashboard />} />
@@ -47,6 +52,7 @@ export default function App() {
               <Route path="/medibridge/report" element={<ReportExplainer />} />
               <Route path="/medibridge/book" element={<BookAppointment />} />
               <Route path="/medibridge/family" element={<Caregiver />} />
+              <Route path="/medibridge/appointments" element={<MyAppointments />} />
               <Route path="/emergency" element={<EmergencyMode />} />
               <Route path="/translate" element={<MediTranslate />} />
               <Route path="/mind-motion" element={<MindMotionHub />} />

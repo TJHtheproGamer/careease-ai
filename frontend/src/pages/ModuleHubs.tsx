@@ -1,9 +1,8 @@
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
-import { ArrowRight, Bell, FileText, Dumbbell, Flower2, Mic, Pill, ScanLine, Siren, Sprout, Stethoscope, Users } from 'lucide-react'
+import { ArrowRight, Bell, FileText, Dumbbell, Flower2, Mic, Pill, ScanLine, Sprout, Stethoscope } from 'lucide-react'
 import { CARE_TEXT } from '../i18n/care'
-import { EMERGENCY_TEXT } from '../i18n/emergency'
 import { REPORT_TEXT } from '../i18n/report'
 import type { ReactNode } from 'react'
 import { usePreferences } from '../context/Preferences'
@@ -53,7 +52,6 @@ function TileGrid({ tiles }: { tiles: Tile[] }) {
 export function MediBridgeHub() {
   const { t, prefs } = usePreferences()
   const c = CARE_TEXT[prefs.language]
-  const e = EMERGENCY_TEXT[prefs.language]
   return (
     <>
       <HubHero icon={<Pill className="size-7" />} title="MediBridge" subtitle={t('modMediBridgeDesc')} gradient="from-[#0b6d5e] via-[#0e7c6b] to-[#2fa287]" />
@@ -62,9 +60,7 @@ export function MediBridgeHub() {
         { to: '/medibridge/report', title: REPORT_TEXT[prefs.language].title, desc: REPORT_TEXT[prefs.language].tileDesc, icon: <FileText className="size-6" />, tone: 'tone-navy' },
         { to: '/medibridge/reminders', title: t('myMedicines'), desc: t('remindersIntro'), icon: <Bell className="size-6" />, tone: 'tone-mint' },
         { to: '/medibridge/assistant', title: t('assistantTitle'), desc: t('assistantIntro'), icon: <Mic className="size-6" />, tone: 'tone-sky' },
-        { to: '/medibridge/book', title: c.bookTitle, desc: c.bookTileDesc, icon: <Stethoscope className="size-6" />, tone: 'tone-amber' },
-        { to: '/medibridge/family', title: c.familyTitle, desc: c.familyTileDesc, icon: <Users className="size-6" />, tone: 'tone-rose' },
-        { to: '/emergency', title: e.title, desc: e.tileDesc, icon: <Siren className="size-6" />, tone: 'bg-danger text-white', wide: true },
+        { to: '/medibridge/book', title: c.bookTitle, desc: c.bookTileDesc, icon: <Stethoscope className="size-6" />, tone: 'tone-amber', wide: true },
       ]} />
     </>
   )

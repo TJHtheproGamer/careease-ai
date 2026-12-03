@@ -2,16 +2,17 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import clsx from 'clsx'
-import { Accessibility, ChevronRight, CloudOff, House, Languages, LogOut, Mic, Pill, Siren, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
+import { Accessibility, ChevronRight, CloudOff, House, Languages, LogOut, Pill, Siren, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
+import { clearAllDrafts } from '../lib/useDraft'
 import { AUTH_TEXT } from '../i18n/auth'
 import { UX_TEXT } from '../i18n/ux'
 import { EMERGENCY_TEXT } from '../i18n/emergency'
 import { usePreferences } from '../context/Preferences'
 import { useRefreshStatus, useStatusFailed, useSystemStatus } from '../lib/SystemStatus'
-import { AccessibilityPanel } from './AccessibilityPanel'
 import { ErrorBoundary } from './ErrorBoundary'
 import { HelpButton } from './HelpButton'
+import { VoiceFab } from './VoiceFab'
 import type { StringKey } from '../i18n/strings'
 
 const NAV: { to: string; key: StringKey; icon: typeof House }[] = [
@@ -46,6 +47,7 @@ export function SignOutButton({ className }: { className?: string }) {
   const out = async () => {
     setBusy(true)
     try { await api.signOut() } catch { /* already signed out */ }
+    clearAllDrafts() // the next person on this device never sees half-typed health notes
     // leave the app screens first, so the sign-in guard does not catch this page on the way out
     navigate('/', { replace: true })
     await refresh()
@@ -78,7 +80,6 @@ function AiModeBadge() {
 
 export function AppShell() {
   const { t, prefs } = usePreferences()
-  const [panelOpen, setPanelOpen] = useState(false)
   const location = useLocation()
   const pageKey = location.pathname.startsWith('/mind-motion/garden') ? '/mind-motion/garden' : location.pathname
   const status = useSystemStatus()
@@ -172,26 +173,6 @@ export function AppShell() {
               <Stethoscope className="size-5" aria-hidden /><span className="hidden md:inline">{u.talkToDoctor}</span>
             </Link>
             <HelpButton />
-            <Link
-              to="/medibridge/assistant"
-              aria-label={t('voiceAssistant')}
-              className={clsx('inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 font-semibold',
-                prefs.voiceMode ? 'bg-brand text-white' : 'text-muted hover:bg-surface-2 hover:text-ink')}
-            >
-              <Mic className="size-5" aria-hidden />
-              {prefs.voiceMode && <span className="hidden sm:inline">{t('voiceAssistant')}</span>}
-            </Link>
-            <button
-              onClick={() => setPanelOpen(true)}
-              className={clsx(
-                'inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 font-semibold transition-colors',
-                prefs.elderlyMode ? 'bg-accent text-white' : 'bg-accent-soft text-accent hover:brightness-95',
-              )}
-              aria-haspopup="dialog"
-            >
-              <Accessibility className="size-5" aria-hidden />
-              <span className="hidden sm:inline">{t('accessibility')}</span>
-            </button>
           </div>
         </div>
       </header>
@@ -228,6 +209,8 @@ export function AppShell() {
         </AnimatePresence>
       </main>
 
+      <VoiceFab />
+
       {/* Mobile bottom navigation */}
       <nav aria-label="Main" className="print:hidden fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5 rounded-3xl border border-line bg-surface/95 p-1 shadow-lift backdrop-blur">
@@ -247,7 +230,6 @@ export function AppShell() {
         </div>
       </nav>
 
-      <AccessibilityPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
     </div>
   )
 }

@@ -40,6 +40,17 @@ public class ActivityLog extends TextFileStore {
         return items[count - 1 - index];
     }
 
+    /** Entries of this type whose title starts with the given words (e.g. "Took "), since a moment. */
+    public int countSince(String type, String titleStart, LocalDateTime since) {
+        int n = 0;
+        for (int i = 0; i < count; i++) {
+            if (items[i].getType().equals(type) && items[i].getTitle().startsWith(titleStart) && items[i].getTime().isAfter(since)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     public int countSince(String type, LocalDateTime since) {
         int n = 0;
         for (int i = 0; i < count; i++) {

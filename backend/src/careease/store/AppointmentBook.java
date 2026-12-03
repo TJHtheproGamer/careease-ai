@@ -36,6 +36,28 @@ public class AppointmentBook extends TextFileStore {
     public int size() { return count; }
     public Appointment get(int i) { return items[i]; }
 
+    /**
+     * Copies every appointment that has not happened yet into {@code out}, soonest first (insertion sort),
+     * and returns how many were copied.
+     */
+    public int upcoming(LocalDateTime now, Appointment[] out) {
+        int n = 0;
+        for (int i = 0; i < count && n < out.length; i++) {
+            Appointment a = items[i];
+            if (!a.getWhen().isAfter(now)) {
+                continue;
+            }
+            int k = n;
+            while (k > 0 && out[k - 1].getWhen().isAfter(a.getWhen())) {
+                out[k] = out[k - 1];
+                k--;
+            }
+            out[k] = a;
+            n++;
+        }
+        return n;
+    }
+
     /** The soonest appointment that has not happened yet, or null. */
     public Appointment next(LocalDateTime now) {
         Appointment best = null;

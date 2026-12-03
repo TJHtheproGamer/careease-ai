@@ -24,6 +24,15 @@ public class CaregiverBook extends TextFileStore {
         return c;
     }
 
+    public Caregiver findById(int id) {
+        for (int i = 0; i < count; i++) {
+            if (items[i].getId() == id) {
+                return items[i];
+            }
+        }
+        return null;
+    }
+
     public boolean remove(int id) {
         for (int i = 0; i < count; i++) {
             if (items[i].getId() == id) {
@@ -51,7 +60,7 @@ public class CaregiverBook extends TextFileStore {
 
     @Override
     protected String header() {
-        return "# id|name|relation|phone";
+        return "# id|name|relation|phone|familyLink|familyCode";
     }
 
     @Override

@@ -26,7 +26,7 @@ Needs a JDK 21+ and Node.js 20+. No Maven, no database. RehabVision's camera mod
 .\run.ps1            # Java backend (8081) + React dev server -> open http://localhost:5173
 .\run.ps1 -OnePort   # build React once, Java serves everything on http://localhost:8081
 .\run.ps1 -Demo      # same, but every new account starts with the fictional demo data (Mdm. Lim)
-.\run.ps1 -Test      # 234 plain-Java self-tests
+.\run.ps1 -Test      # 288 plain-Java self-tests
 ```
 
 By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)` then
@@ -35,7 +35,7 @@ By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)`
 ## Publish it as a website
 
 The whole app is one Docker image: Java serves the API **and** the built React site on one port
-(`Dockerfile`, multi-stage: build React → compile Java and run the 234 self-tests → small Java 21 runtime).
+(`Dockerfile`, multi-stage: build React → compile Java and run the 288 self-tests → small Java 21 runtime).
 
 **Free on Render (about 10 minutes):**
 1. Put this folder on GitHub (a new repository; `config.txt`, `data/`, `accounts/` and the demo folders are git-ignored, so no keys, passwords or health data go up).
@@ -96,9 +96,53 @@ Java does all of it (`account/AccountService`):
   not a common password. Wrong username and wrong password give the same message.
 - 5 wrong passwords lock that username for 5 minutes (`TooManyAttemptsException`, HTTP 429).
 - Signing in gives a random 32-byte session token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS) for
-  7 days. Sessions are kept in memory, so restarting the server signs everyone out.
+  30 days, renewed by each visit. `sessions.txt` keeps only a SHA-256 fingerprint of each token, so a restart does not
+  sign anyone out (on Render's free plan the disk itself is wiped).
+- **Easy for older people, with no screen changes:** sign-in forgives a space in the username ("Mei Ling" finds
+  `meiling` / `mei.ling`), a space the keyboard adds, Caps Lock left on and a phone's capital first letter. The page
+  remembers the last username on that device, puts the cursor in the right box, and Enter moves to the password.
+  Medicine times can be typed as `8am`, `8.30 pm`, `830`; a double tap cannot add the same medicine twice; the voice
+  assistant understands "I ate my pills", "dah makan ubat", "I fell", and a question such as "have I taken my
+  medicine?" never ticks off a dose. Elderly Mode also reads aloud more slowly.
 - Each account has its own folder `accounts/u{id}/` with all the usual text files, so people never see each other's data.
 - No email, so there is no password reset yet.
+
+## Made for older adults (no screen changes)
+
+- **One senior-friendly AI prompt** (`ai/SeniorStyle.SYSTEM_PROMPT`) sits in front of every AI text feature except
+  translation: short sentences, words a 12-year-old knows, jargon explained in brackets, one step at a time, a clear
+  next step, and "call 999" first for red flags. Prescription, report and word explanations end with a calm
+  "not a diagnosis" line in the person's language, added by Java so it is never missing.
+- **Voice assistant**: fixes common slips ("medecine remider"), answers an unclear sentence with one gentle question,
+  opens Emergency for stroke signs, fainting, falls, chest pain and sudden confusion (4 languages), and adds a calm
+  safety line for dizziness. "I forgot if I took my pills" lists what is ticked today and says not to double up; a
+  question never ticks off a dose. "What is amlodipine for?" and "check my medicines" use `rx/MedicineGuide`
+  (about 80 generic and brand names) and `MedicineWarning` → `DuplicateWarning`, `InteractionWarning`.
+- **Listening** waits 10 s for the first word, allows 3.5 s pauses, stops at 45 s.
+- **Quiet retries**: reading data is retried twice when the server is waking up; saves are never repeated.
+- **Drafts**: report, prescription and MindGarden text is kept on the device while typing and wiped on sign-out.
+
+## Caregiver site (family view)
+
+A son, daughter or carer can follow along on their own phone, without an account.
+
+1. The older person opens **MediBridge → Family & caregivers**, adds the carer and taps **Share with family**.
+2. CareEase makes a private link and an 8-character code (like `K7PM-2QXA`). **Copy link** or **WhatsApp** sends both.
+3. The carer opens the link, or goes to `/family` and types the code (small letters, spaces and dashes are fine).
+4. They see today's medicines (taken / missed / later), alerts they can tick as seen, the next appointment and a 7-day summary. They cannot change anything.
+5. **Turn off** stops the link at once; **New link** replaces it. Five wrong codes from one device lock it out for a while.
+
+Only SHA-256 hashes of links and codes are kept in `accounts/family_links.txt` (`FamilyLinkBook`).
+
+## Phone reminders (free pop-ups, no SMS fees)
+
+Home shows **Today's to-do**: today's medicines and doctor visits as one timeline. Under it, **Add reminders to my phone**
+opens a calendar file (`/api/calendar.ics`) that Java builds from the same data (`CalendarFile`, `CalendarItem` →
+`MedicineTime`, `DoctorVisit`). The phone's own calendar then pops up every medicine time (repeating daily) and a day
+and an hour before each visit, even when CareEase is closed. Family carers get the same button on the family site
+(`/api/family/{link}/calendar.ics`), with each alert named after the person they look after.
+Real SMS or WhatsApp would need a paid sender and an always-on server, so it is not used.
+Re-add the file after changing medicines or booking a visit; Android may use the calendar's own default alert time.
 
 ## New account vs demo data
 
@@ -151,7 +195,7 @@ The person can also turn AI help off in the welcome or on **Profile → Privacy*
 | **Frontend ↔ backend connection** | React `fetch('/api/...')` with form-encoded bodies → `server/WebServer` (JDK `com.sun.net.httpserver`) → `core/CareEaseSystem` → JSON built by `util/JsonBuilder`. In development Vite forwards `/api` to port 8081; with `-OnePort` Java also serves the built React files |
 | **GUI** | React + TypeScript + Tailwind (`frontend/`) |
 | **No Java Collections** | Plain arrays + counters everywhere: `MedicationBook.meds` + `count`, `Medication.reminders` + `reminderCount`, `ActivityLog.items`, `PrescriptionArchive.items`, `PrescriptionParser.Result.items` + `itemCount`, `ConsultationBook.items`, `Consultation.utterances` + `count`, `RehabLog.items`, `GardenJournal.items`, `GardenPlot.plants`, `KeepsakeBox.items`, `ClinicDirectory.items`, `CaregiverBook.items`, `AlertLog.items`, `EmergencyCard.symptoms` (boolean[]), `LabReport.results` + `count`, `LabReportArchive.items`, clinics sorted by insertion sort into a `Clinic[]`, `Pose.x/y/v`, `Params.keys/values`. Only `java.util.regex` is used, for text matching |
-| **Inheritance & polymorphism** | `DoseRule` → `OnceDaily`, `TwiceDaily`, `ThreeTimesDaily`, `FourTimesDaily`, `AtBedtime`, `AsNeeded` (each overrides `pattern()`, `slots()`, `labels()`, some `simplify()`) · `VoiceCommand` → 9 commands incl. `BookVisitCommand`, `EmergencyCommand` (`run()`) · `TextFileStore` → `MedicationBook`, `ActivityLog`, `AppointmentBook`, `PrescriptionArchive`, `ConsultationBook`, `RehabLog`, `GardenJournal`, `GardenPlot`, `KeepsakeBox`, `ClinicDirectory`, `CaregiverBook`, `AlertLog`, `EmergencyCardFile`, `LabReportArchive`, `AccountBook` · `CaregiverAlert` → `EmergencyAlert`, `MissedDoseAlert`, `AppointmentAlert` (`type()`, `severity()`, `message()` in 4 languages; rebuilt from the file by a factory) · `Translator` → `PhrasebookTranslator`, `AiTranslator` (`translate()`) · `SummaryRule` → `WarningRule`, `TestRule`, `FollowUpRule`, `MedicineRule`, `LifestyleRule`, `PatientQuestionRule`, `PatientReportRule`, `DoctorNoteRule` (`matches()`, `title()`, `tip()`) · `Exercise` → `SitToStand`, `ArmRaise`, `MarchingKneeLift`, `ChairSquat` (`measure()`, `checkForm()`, `referenceTarget()`, thresholds) · `WellbeingEntry` → `CheckIn`, `BreathingSession`, `ThoughtSession`, `ChallengeDone` (`type()`, `activityTitle()`, `extraFields()`; rebuilt from the file by a factory) · `Plant` → `Flower`, `Tree` (`dropsToBloom()`, `slots()`) · `Keepsake` → `GardenMemory`, `MemoryCloud` · `ThoughtTheme` → `SelfCriticismTheme`, `WorryTheme`, `LonelinessTheme`, `TirednessTheme`, `GeneralTheme` (`words()`, `text()`) · `ReferenceRange` → `BetweenRange`, `UpperLimit`, `LowerLimit` (`classify()`, `text()`, `low()`/`high()`) · `TriageLevel` → `EmergencyLevel`, `SeeDoctorLevel`, `WatchLevel` (`rank()`, `colour()`, `title()`, `action()`) · `ImpactMetric` → `TimeSavedMetric`, `ReportsMetric`, `RemindersMetric` (`perPersonPerYear()`, `assumption()`, `yours()`) · `AiProvider` → `GeminiProvider`, `OpenAiCompatibleProvider` · `CareEaseException` → 10 subclasses |
+| **Inheritance & polymorphism** | `DoseRule` → `OnceDaily`, `TwiceDaily`, `ThreeTimesDaily`, `FourTimesDaily`, `AtBedtime`, `AsNeeded` (each overrides `pattern()`, `slots()`, `labels()`, some `simplify()`) · `VoiceCommand` → 9 commands incl. `BookVisitCommand`, `EmergencyCommand` (`run()`) · `TextFileStore` → `MedicationBook`, `ActivityLog`, `AppointmentBook`, `PrescriptionArchive`, `ConsultationBook`, `RehabLog`, `GardenJournal`, `GardenPlot`, `KeepsakeBox`, `ClinicDirectory`, `CaregiverBook`, `AlertLog`, `EmergencyCardFile`, `LabReportArchive`, `AccountBook`, `SessionTable`, `FamilyLinkBook` · `CaregiverAlert` → `EmergencyAlert`, `MissedDoseAlert`, `AppointmentAlert` (`type()`, `severity()`, `message()` in 4 languages; rebuilt from the file by a factory) · `Translator` → `PhrasebookTranslator`, `AiTranslator` (`translate()`) · `SummaryRule` → `WarningRule`, `TestRule`, `FollowUpRule`, `MedicineRule`, `LifestyleRule`, `PatientQuestionRule`, `PatientReportRule`, `DoctorNoteRule` (`matches()`, `title()`, `tip()`) · `Exercise` → `SitToStand`, `ArmRaise`, `MarchingKneeLift`, `ChairSquat` (`measure()`, `checkForm()`, `referenceTarget()`, thresholds) · `WellbeingEntry` → `CheckIn`, `BreathingSession`, `ThoughtSession`, `ChallengeDone` (`type()`, `activityTitle()`, `extraFields()`; rebuilt from the file by a factory) · `Plant` → `Flower`, `Tree` (`dropsToBloom()`, `slots()`) · `Keepsake` → `GardenMemory`, `MemoryCloud` · `ThoughtTheme` → `SelfCriticismTheme`, `WorryTheme`, `LonelinessTheme`, `TirednessTheme`, `GeneralTheme` (`words()`, `text()`) · `ReferenceRange` → `BetweenRange`, `UpperLimit`, `LowerLimit` (`classify()`, `text()`, `low()`/`high()`) · `TriageLevel` → `EmergencyLevel`, `SeeDoctorLevel`, `WatchLevel` (`rank()`, `colour()`, `title()`, `action()`) · `ImpactMetric` → `TimeSavedMetric`, `ReportsMetric`, `RemindersMetric` (`perPersonPerYear()`, `assumption()`, `yours()`) · `AiProvider` → `GeminiProvider`, `OpenAiCompatibleProvider` · `MedicineWarning` → `DuplicateWarning`, `InteractionWarning` · `CalendarItem` → `MedicineTime`, `DoctorVisit` (`title()`, `start()`, `daily()`, `alertsBefore()`) · `CareEaseException` → 10 subclasses |
 | **Custom exceptions** | `CareEaseException` → `InvalidInputException`, `NotFoundException`, `DataFileException`, `AIServiceException`, `UnreadablePrescriptionException`, `UnreadableReportException`, `UnknownCommandException`, `NotEnoughResourcesException` (e.g. watering with no drops), `AuthException` (not signed in / wrong password, 401), `TooManyAttemptsException` (429). Each carries an HTTP status; the screen shows the message next to the right field |
 | **File I/O** | `backend/data/*.txt` (`profile`, `medications`, `reminders`, `activities`, `appointments`, `prescriptions`, `consultations`, `rehab_sessions`, `mindgarden`, `garden`, `keepsakes`, `clinics`, `caregivers`, `caregiver_alerts`, `emergency_card`, `lab_reports`, `ai_log`) via `util/TextFile`; reloaded on start (`SelfTest` checks the reload) |
 
@@ -189,7 +233,7 @@ Start with `.\run.ps1 -Demo` and create an account: it starts with the fictional
 7. **Emergency Mode:** press the red **Help** button → **Open Emergency Mode**. 999 is the first, biggest button. Tap "Chest pain" and "Dizzy": the card updates in English for the paramedic; press **Speak to responders**, switch the card to Bahasa Melayu, and **Show big card**.
 8. **Report explainer:** MediBridge → **Report explainer** → **Try a sample report**. 11 results become visual cards; 4 are outside the report's range (haemoglobin low, glucose and HbA1c high, and total cholesterol above `< 5.2` even though the lab printed no flag). Tap **Outside range**, then **Copy my questions**, then switch the language to 中文 and the cards follow.
 9. **MindGarden** (Mind & Motion → MindGarden; add `?time=day` or `?time=night` to fix the sky): Milo greets you. **Activities → Check-in → Stressed**: Milo looks worried, +1 seed, three gentle options. **Rainy Thoughts**: write "I'm worried about my exam" → **Reflect** (gentle questions) → **Let it drift** (+1 token). **Breathe with Milo** with 3 breaths (+2 drops, level up). Back in the garden, tap the tulip to water it: it blooms and Milo celebrates. **Memories**: add one. **My Journey**: the charts.
-10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (234 checks).
+10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (288 checks).
 
 **How the two halves connect (for the report):** every screen calls `fetch('/api/...')` with a form-encoded body
 (`frontend/src/lib/api.ts`). `server/WebServer` (JDK `HttpServer`) reads it with `util/Params`, calls one method on
@@ -215,7 +259,7 @@ backend/
     report/              LabReportParser, LabReport, LabResult, LabGlossary, ReferenceRange + 3 subclasses
     garden/              Garden, Milo, Emotion, WellbeingEntry + 4 subclasses, Plant + 2, PlantKind, GardenLevel,
                          Decoration, Keepsake + 2, ThoughtTheme + 5, ThoughtReflector, PositiveChallenge, GardenEvent
-    store/               TextFileStore + 15 stores (text files)
+    store/               TextFileStore + 16 stores (text files)
     ai/                  AiService, AiProvider + Gemini / OpenAI-compatible
     exception/           CareEaseException + 10 subclasses
     util/                TextFile, JsonBuilder, Params   (adapted from MediVerse)

@@ -1,21 +1,29 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
-import { Accessibility, ArrowRight, Droplet, FileHeart, HeartPulse, KeyRound, Moon, Pill, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react'
-import { AUTH_TEXT } from '../i18n/auth'
+import { Accessibility, ArrowRight, Droplet, FileHeart, HeartPulse, Moon, Pencil, Pill, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react'
 import { SignOutButton } from '../components/AppShell'
 import { api, ApiError, formatTime } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { usePreferences } from '../context/Preferences'
 import { useRefreshStatus, useSystemStatus } from '../lib/SystemStatus'
 import { UX_TEXT } from '../i18n/ux'
-import { LOCALE } from '../i18n/care'
 import { Button, Card, EmptyState, PageHeader, Skeleton, Toggle, TrustBadge } from '../components/ui'
 
 /**
  * Health profile & records: one calm overview of what CareEase keeps (all read from Java's text files)
  * and the privacy switches. Editing stays on each feature's own screen; this page links there.
  */
+const BLOOD = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+const HEALTH_TEXT = {
+  en: { edit: 'Edit', blood: 'Blood type', dontKnow: "I don't know", allergyHint: 'For example: penicillin, peanuts', conditionHint: 'For example: diabetes, high blood pressure', shownOnCard: 'This is also shown on your emergency card, so doctors and ambulance staff can see it.' },
+  ms: { edit: 'Ubah', blood: 'Jenis darah', dontKnow: 'Saya tidak tahu', allergyHint: 'Contoh: penisilin, kacang', conditionHint: 'Contoh: kencing manis, darah tinggi', shownOnCard: 'Ini juga dipaparkan pada kad kecemasan anda, supaya doktor dan petugas ambulans boleh melihatnya.' },
+  zh: { edit: '编辑', blood: '血型', dontKnow: '我不知道', allergyHint: '例如：青霉素、花生', conditionHint: '例如：糖尿病、高血压', shownOnCard: '这也会显示在您的紧急卡上，方便医生和救护人员查看。' },
+  ta: { edit: 'திருத்து', blood: 'இரத்த வகை', dontKnow: 'எனக்குத் தெரியாது', allergyHint: 'உதாரணம்: பெனிசிலின், வேர்க்கடலை', conditionHint: 'உதாரணம்: நீரிழிவு, உயர் இரத்த அழுத்தம்', shownOnCard: 'இது உங்கள் அவசர அட்டையிலும் காட்டப்படும், மருத்துவர்களும் ஆம்புலன்ஸ் பணியாளர்களும் பார்க்கலாம்.' },
+} as const
+
+const CHANGE_NAME = { en: 'Change name', ms: 'Tukar nama', zh: '改名字', ta: 'பெயரை மாற்று' } as const
+
 export default function Profile() {
   const { prefs, update, t } = usePreferences()
   const u = UX_TEXT[prefs.language]
@@ -27,6 +35,7 @@ export default function Profile() {
   const family = useAsync(() => api.caregiverView(prefs.language))
   const [name, setName] = useState('')
   const [saved, setSaved] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [nameError, setNameError] = useState<string | null>(null)
 
   useEffect(() => { if (profile.data) setName(profile.data.displayName) }, [profile.data])
@@ -36,6 +45,7 @@ export default function Profile() {
     setNameError(null)
     try {
       await api.rename(name)
+      setEditing(false)
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
     } catch (err) {
@@ -49,6 +59,40 @@ export default function Profile() {
   }
 
   const stored = card.data?.stored
+  const H = HEALTH_TEXT[prefs.language]
+  const [healthEdit, setHealthEdit] = useState(false)
+  const [healthForm, setHealthForm] = useState({ allergies: '', conditions: '', bloodType: '' })
+  const [healthBusy, setHealthBusy] = useState(false)
+  const [healthSaved, setHealthSaved] = useState(false)
+  const [healthError, setHealthError] = useState<string | null>(null)
+
+  const startHealthEdit = () => {
+    if (!stored) return
+    setHealthForm({ allergies: stored.allergies, conditions: stored.conditions, bloodType: stored.bloodType })
+    setHealthSaved(false)
+    setHealthEdit(true)
+  }
+
+  const saveHealth = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!stored) return
+    setHealthBusy(true)
+    setHealthError(null)
+    try {
+      // keep everything else on the emergency card as it is; only these three change
+      const { symptoms: _s, symptomsAt: _a, ...rest } = stored
+      void _s; void _a
+      const view = await api.saveEmergencyCard({ ...rest, ...healthForm }, prefs.language, prefs.language)
+      card.setData(view)
+      setHealthEdit(false)
+      setHealthSaved(true)
+      setTimeout(() => setHealthSaved(false), 2500)
+    } catch (err) {
+      setHealthError(err instanceof ApiError ? err.message : String(err))
+    } finally {
+      setHealthBusy(false)
+    }
+  }
 
   return (
     <>
@@ -57,25 +101,39 @@ export default function Profile() {
       <div className="grid gap-5 lg:grid-cols-2">
         {/* about you */}
         <Section icon={<UserRound className="size-5" />} tone="tone-teal" title={u.aboutYou} delay={0}>
-          <form onSubmit={saveName} className="flex flex-wrap items-end gap-3">
-            <label className="min-w-0 flex-1">
-              <span className="text-sm font-semibold text-muted">{u.yourName}</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-invalid={!!nameError}
-                className="mt-1 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
-            </label>
-            <Button type="submit" disabled={!name.trim()}>{saved ? u.saved : u.save}</Button>
-          </form>
-          {nameError && <p className="mt-2 text-sm font-semibold text-danger">{nameError}</p>}
-          {status?.username && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-2 px-4 py-2">
-              <span className="flex items-center gap-2 text-sm text-muted"><KeyRound className="size-4" aria-hidden />
-                {AUTH_TEXT[prefs.language].signedInAs} <b className="text-ink">{status.username}</b></span>
-              <SignOutButton className="text-sm" />
+          {editing ? (
+            <form onSubmit={saveName} className="flex flex-col gap-3">
+              <label>
+                <span className="text-sm font-semibold text-muted">{u.yourName}</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-invalid={!!nameError} autoFocus
+                  className="mt-1 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-lg outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
+              </label>
+              <div className="flex gap-2">
+                <Button type="submit" disabled={!name.trim()}>{u.save}</Button>
+                <Button type="button" variant="ghost" onClick={() => { setEditing(false); setNameError(null); setName(profile.data?.displayName ?? '') }}>{t('cancel')}</Button>
+              </div>
+              {nameError && <p className="text-sm font-semibold text-danger">{nameError}</p>}
+            </form>
+          ) : (
+            <div className="flex items-center gap-4">
+              <span className="bg-hero grid size-14 shrink-0 place-items-center rounded-full text-2xl font-extrabold uppercase text-white">
+                {(name.trim() || status?.username || '?').charAt(0)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xl font-extrabold">{name || '—'}</p>
+                {status?.username && <p className="truncate text-sm text-muted">@{status.username}</p>}
+                {saved && <p className="text-sm font-semibold text-ok">{u.saved}</p>}
+              </div>
+              <button type="button" onClick={() => setEditing(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-bold hover:border-brand/50 hover:text-brand">
+                <Pencil className="size-4" aria-hidden /> {CHANGE_NAME[prefs.language]}
+              </button>
             </div>
           )}
-          {profile.data?.consentedOn && (
-            <p className="mt-3 flex items-center gap-2 text-sm text-muted"><ShieldCheck className="size-4 text-ok" aria-hidden />
-              {u.agree} · {new Date(profile.data.consentedOn).toLocaleDateString(LOCALE[prefs.language], { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+          {status?.username && !editing && (
+            <div className="mt-4 flex justify-end border-t border-line/70 pt-3">
+              <SignOutButton className="text-sm" />
+            </div>
           )}
         </Section>
 
@@ -96,14 +154,51 @@ export default function Profile() {
           )}
         </Section>
 
-        {/* allergies + conditions, from the emergency card */}
-        <Section icon={<FileHeart className="size-5" />} tone="tone-coral" title={u.healthNotes} link={{ to: '/emergency', label: u.editOnCard }} delay={0.1}>
-          {!stored ? <Skeleton className="h-20" /> : (
-            <dl className="grid gap-3 sm:grid-cols-2">
-              <Fact icon={<HeartPulse className="size-4" />} label={u.allergies} value={stored.allergies || u.none} />
-              <Fact icon={<HeartPulse className="size-4" />} label={u.conditions} value={stored.conditions || u.none} />
-              {stored.bloodType && <Fact icon={<Droplet className="size-4" />} label="Blood type" value={stored.bloodType} />}
-            </dl>
+        {/* allergies + conditions: edited right here, saved to the emergency card */}
+        <Section icon={<FileHeart className="size-5" />} tone="tone-coral" title={u.healthNotes} delay={0.1}
+          action={stored && !healthEdit ? (
+            <button type="button" onClick={startHealthEdit}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-bold hover:border-brand/50 hover:text-brand">
+              <Pencil className="size-4" aria-hidden /> {H.edit}
+            </button>
+          ) : undefined}>
+          {!stored ? <Skeleton className="h-20" /> : healthEdit ? (
+            <form onSubmit={saveHealth} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm font-semibold">
+                {u.allergies}
+                <input value={healthForm.allergies} maxLength={200} autoFocus placeholder={H.allergyHint}
+                  onChange={(e) => setHealthForm({ ...healthForm, allergies: e.target.value })}
+                  className="min-h-12 rounded-2xl border border-line bg-surface px-4 text-base font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-semibold">
+                {u.conditions}
+                <input value={healthForm.conditions} maxLength={200} placeholder={H.conditionHint}
+                  onChange={(e) => setHealthForm({ ...healthForm, conditions: e.target.value })}
+                  className="min-h-12 rounded-2xl border border-line bg-surface px-4 text-base font-normal outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-semibold">
+                {H.blood}
+                <select value={healthForm.bloodType} onChange={(e) => setHealthForm({ ...healthForm, bloodType: e.target.value })}
+                  className="min-h-12 rounded-2xl border border-line bg-surface px-4 text-base font-normal">
+                  {BLOOD.map((b) => <option key={b} value={b}>{b || H.dontKnow}</option>)}
+                </select>
+              </label>
+              <p className="text-sm text-muted">{H.shownOnCard}</p>
+              {healthError && <p className="text-sm font-semibold text-danger" role="alert">{healthError}</p>}
+              <div className="flex gap-2">
+                <Button type="submit" loading={healthBusy}>{u.save}</Button>
+                <Button type="button" variant="ghost" onClick={() => { setHealthEdit(false); setHealthError(null) }}>{t('cancel')}</Button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <Fact icon={<HeartPulse className="size-4" />} label={u.allergies} value={stored.allergies || u.none} />
+                <Fact icon={<HeartPulse className="size-4" />} label={u.conditions} value={stored.conditions || u.none} />
+                {stored.bloodType && <Fact icon={<Droplet className="size-4" />} label={H.blood} value={stored.bloodType} />}
+              </dl>
+              {healthSaved && <p className="mt-3 text-sm font-semibold text-ok">{u.saved}</p>}
+            </>
           )}
         </Section>
 
@@ -145,8 +240,8 @@ export default function Profile() {
   )
 }
 
-function Section({ icon, tone, title, link, delay, children }: {
-  icon: React.ReactNode; tone: string; title: string; link?: { to: string; label: string }; delay: number; children: React.ReactNode
+function Section({ icon, tone, title, link, action, delay, children }: {
+  icon: React.ReactNode; tone: string; title: string; link?: { to: string; label: string }; action?: React.ReactNode; delay: number; children: React.ReactNode
 }) {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }}>
@@ -154,6 +249,7 @@ function Section({ icon, tone, title, link, delay, children }: {
         <div className="mb-4 flex items-center gap-3">
           <span className={`${tone} grid size-10 place-items-center rounded-2xl`}>{icon}</span>
           <h2 className="flex-1 text-lg font-extrabold">{title}</h2>
+          {action}
           {link && (
             <Link to={link.to} className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-bold text-brand hover:bg-brand-soft">
               {link.label} <ArrowRight className="size-4" aria-hidden />

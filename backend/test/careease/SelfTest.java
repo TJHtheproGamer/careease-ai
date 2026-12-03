@@ -53,6 +53,7 @@ public class SelfTest {
         triageTests();
         impactTests();
         accountTests();
+        elderTests();
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -180,6 +181,188 @@ public class SelfTest {
         expectInvalid("impact: too few people rejected", () -> careease.impact.Impact.json(s, 5, Lang.EN));
     }
 
+    /** Things that make CareEase easier for older people without changing any screen. */
+    private static void elderTests() throws Exception {
+        java.time.LocalTime t830 = java.time.LocalTime.of(8, 30);
+        check("time: 8:30, 8.30, 830 and 0830 all mean 08:30", t830.equals(careease.util.TimeText.parse("8:30"))
+                && t830.equals(careease.util.TimeText.parse("8.30")) && t830.equals(careease.util.TimeText.parse("830"))
+                && t830.equals(careease.util.TimeText.parse("0830")) && t830.equals(careease.util.TimeText.parse(" 08:30 ")));
+        check("time: 8am, 8 pm, 8.30 p.m. and 12am", java.time.LocalTime.of(8, 0).equals(careease.util.TimeText.parse("8am"))
+                && java.time.LocalTime.of(20, 0).equals(careease.util.TimeText.parse("8 pm"))
+                && java.time.LocalTime.of(20, 30).equals(careease.util.TimeText.parse("8.30 p.m."))
+                && java.time.LocalTime.of(0, 0).equals(careease.util.TimeText.parse("12am")));
+        check("time: nonsense is still refused", careease.util.TimeText.parse("25:99") == null
+                && careease.util.TimeText.parse("13pm") == null && careease.util.TimeText.parse("soon") == null);
+
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-elder-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        s.load();
+
+        java.time.LocalDateTime base = java.time.LocalDateTime.of(2030, 5, 10, 9, 0);
+        s.getAppointments().add("Later visit", "Clinic B", base.plusDays(5), "");
+        s.getAppointments().add("Past visit", "Clinic A", base.minusDays(1), "");
+        s.getAppointments().add("Sooner visit", "Clinic C", base.plusHours(2), "");
+        Appointment[] up = new Appointment[careease.store.AppointmentBook.MAX];
+        int upN = s.upcomingAppointments(base, up);
+        check("appointments: my list shows only upcoming ones, soonest first", upN == 2
+                && up[0].getTitle().equals("Sooner visit") && up[1].getTitle().equals("Later visit"));
+        careease.model.Medication aml = s.addMedication("Amlodipine", "5 mg", "", new String[]{"8am", "8.30 pm"}, null, 2, "MANUAL");
+        check("medicine: everyday times are saved as clock times", aml.getReminderCount() == 2
+                && aml.getReminder(0).getTime().equals(java.time.LocalTime.of(8, 0))
+                && aml.getReminder(1).getTime().equals(java.time.LocalTime.of(20, 30)));
+        expectInvalid("medicine: a double tap does not add it twice",
+                () -> s.addMedication("amlodipine", "5 MG", "", new String[]{"09:00"}, null, 1, "MANUAL"));
+        check("medicine: same name with another dose is still allowed",
+                s.addMedication("Amlodipine", "10 mg", "", new String[]{"09:00"}, null, 1, "MANUAL") != null);
+
+        careease.calendar.CalendarFile cal = careease.calendar.CalendarFile.build(s, "u1", null, Lang.EN, base);
+        String ics = cal.text(base);
+        check("phone reminders: every medicine time and coming visit is in the calendar file", cal.size() == 5
+                && ics.startsWith("BEGIN:VCALENDAR\r\n") && ics.endsWith("END:VCALENDAR\r\n"));
+        check("phone reminders: a medicine repeats daily and alerts at its time",
+                ics.contains("SUMMARY:Take Amlodipine 5 mg") && ics.contains("DTSTART:20300510T080000")
+                        && ics.contains("RRULE:FREQ=DAILY") && ics.contains("TRIGGER:-PT0M"));
+        check("phone reminders: a visit alerts a day and an hour before, without repeating",
+                ics.contains("SUMMARY:Sooner visit") && ics.contains("TRIGGER:-PT1440M") && ics.contains("TRIGGER:-PT60M")
+                        && !ics.contains("Past visit"));
+        String familyIcs = careease.calendar.CalendarFile.build(s, "u1-f2", "Mak Siti", Lang.MS, base).text(base);
+        check("phone reminders: a carer's copy names the person, in the carer's language",
+                familyIcs.contains("SUMMARY:Mak Siti: Amlodipine 5 mg") && familyIcs.contains("u1-f2-dose-"));
+        boolean shortLines = true;
+        String[] icsLines = ics.split("\r\n");
+        for (int i = 0; i < icsLines.length; i++) {
+            if (icsLines[i].getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 75) {
+                shortLines = false;
+            }
+        }
+        check("phone reminders: long lines are folded and commas are escaped", shortLines
+                && !ics.contains("\n\n")                && careease.calendar.CalendarFile.build(s, "x", "A, B", Lang.EN, base).text(base).contains("A\\, B"));
+        check("voice: 'I ate my pills' marks a dose taken", s.ask("I ate my pills", Lang.EN).getIntent().equals("MARK_TAKEN"));
+        check("voice: 'dah makan ubat' marks a dose taken", s.ask("dah makan ubat", Lang.MS).getIntent().equals("MARK_TAKEN"));
+        check("voice: 'I fell' opens emergency help", s.ask("I fell in the bathroom", Lang.EN).getIntent().equals("EMERGENCY"));
+        check("voice: 'what should I take' shows reminders", s.ask("what should I take now", Lang.EN).getIntent().equals("SHOW_REMINDERS"));
+        check("voice: 'have I taken my medicine?' only asks, never ticks a dose",
+                s.ask("have I taken my medicine?", Lang.EN).getIntent().equals("SHOW_REMINDERS")
+                && s.ask("sudahkah saya makan ubat", Lang.MS).getIntent().equals("SHOW_REMINDERS")
+                && s.ask("我吃药了吗", Lang.ZH).getIntent().equals("SHOW_REMINDERS"));
+
+        // senior-friendly AI, medicine guide and voice scenarios
+        check("ai: every text feature gets the senior system prompt, translation does not",
+                careease.ai.SeniorStyle.withSystemPrompt("RULES").startsWith(careease.ai.SeniorStyle.SYSTEM_PROMPT)
+                && careease.ai.SeniorStyle.usesSystemPrompt("report-explain") && !careease.ai.SeniorStyle.usesSystemPrompt("translate"));
+        String noted = careease.ai.SeniorStyle.withNote("Your HbA1c is high.", Lang.MS);
+        check("ai: calm 'not a diagnosis' note added once, in the person's language",
+                noted.endsWith(careease.ai.SeniorStyle.note(Lang.MS)) && careease.ai.SeniorStyle.withNote(noted, Lang.MS).equals(noted));
+        check("guide: brand and generic names are recognised", careease.rx.MedicineGuide.kindOf("Panadol 500mg")
+                == careease.rx.MedicineGuide.kindOf("paracetamol") && careease.rx.MedicineGuide.kindOf("Lipitor 20 mg") >= 0
+                && careease.rx.MedicineGuide.kindOf("Unknownium") == -1);
+        check("guide: amlodipine explained in plain words", careease.rx.MedicineGuide.explain("Amlodipine", Lang.EN).contains("blood pressure"));
+        careease.rx.MedicineWarning[] warn = new careease.rx.MedicineWarning[10];
+        int nw = careease.rx.MedicineGuide.check(new String[]{"Panadol", "Paracetamol 500mg", "Aspirin", "Ibuprofen", "Amlodipine"}, 5, warn);
+        check("guide: paracetamol twice and aspirin with ibuprofen are flagged", nw == 2
+                && warn[0].type().equals("DUPLICATE") && warn[0].text(Lang.EN).contains("liver")
+                && warn[1].type().equals("INTERACTION") && warn[1].text(Lang.EN).contains("bleeding")
+                && warn[1].text(Lang.EN).contains("pharmacist"));
+        check("guide: two water pills of different kinds are not called a double dose",
+                careease.rx.MedicineGuide.check(new String[]{"Furosemide", "Spironolactone"}, 2, warn) == 0);
+
+        s.addMedication("Aspirin", "100 mg", "", new String[]{"08:00"}, null, 1, "MANUAL");
+        s.addMedication("Ibuprofen", "200 mg", "", new String[]{"13:00"}, null, 1, "MANUAL");
+        check("voice: 'what is amlodipine for' gets the plain guide", s.ask("what is amlodipine for", Lang.EN).getText().contains("blood pressure"));
+        AssistantReply checked = s.ask("can you check my medicines", Lang.EN);
+        check("voice: 'check my medicines' flags aspirin with ibuprofen", checked.getIntent().equals("MEDICINE_INFO")
+                && checked.getText().contains("bleeding") && checked.getText().contains("Amlodipine 5"));
+        int takenBefore = 0;
+        for (int i = 0; i < s.todaySchedule().length; i++) {
+            takenBefore += s.todaySchedule()[i].isTaken() ? 1 : 0;
+        }
+        AssistantReply dizzy = s.ask("I feel dizzy and I forgot if I took my pills", Lang.EN);
+        int takenAfter = 0;
+        for (int i = 0; i < s.todaySchedule().length; i++) {
+            takenAfter += s.todaySchedule()[i].isTaken() ? 1 : 0;
+        }
+        check("voice: 'dizzy, forgot if I took my pills' never ticks a dose, warns gently", dizzy.getIntent().equals("SHOW_REMINDERS")
+                && dizzy.getText().contains("extra dose") && dizzy.getText().contains("999") && takenAfter == takenBefore);
+        check("voice: stroke signs open emergency help", s.ask("my face is drooping and my speech is slurred", Lang.EN).getIntent().equals("EMERGENCY")
+                && s.ask("ayah saya pengsan", Lang.MS).getIntent().equals("EMERGENCY") && s.ask("我妈妈口齿不清", Lang.ZH).getIntent().equals("EMERGENCY"));
+        check("voice: 'confused about my medicine' is not an emergency", !s.ask("I am confused about my medicine", Lang.EN).getIntent().equals("EMERGENCY"));
+        check("voice: misspelled 'medecine remider' is understood", s.ask("show my medecine remider", Lang.EN).getIntent().equals("SHOW_REMINDERS"));
+        String clarify = null;
+        try {
+            s.ask("the cat sat on the mat", Lang.EN);
+        } catch (careease.exception.UnknownCommandException e) {
+            clarify = e.getMessage();
+        }
+        check("voice: an unclear sentence gets one gentle question", clarify != null && clarify.contains("Would you like"));
+
+        File adir = new File(dir, "accounts");
+        adir.mkdirs();
+        careease.account.AccountService svc = new careease.account.AccountService(adir.getPath(), dir.getPath() + "/no-config.txt", false);
+        svc.load();
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        careease.account.Account mei = svc.signUp("meiling", "Kopi-O-88 ");
+        check("sign in: a space added by the keyboard is forgiven", svc.signIn("meiling", "Kopi-O-88", now) == mei
+                && svc.signIn("meiling", "Kopi-O-88 ", now) == mei);
+        check("sign in: Caps Lock left on is forgiven", svc.signIn("meiling", "kOPI-o-88", now) == mei);
+        check("sign in: phone's capital first letter is forgiven", svc.signIn("Meiling", "kopi-O-88", now) == mei);
+        check("sign in: 'Mei Ling' with a space finds meiling", svc.signIn("Mei Ling", "Kopi-O-88", now) == mei);
+        check("sign in: a really wrong password is still refused", expectAuth(() -> svc.signIn("meiling", "kopi-o-99", now)));
+
+        String token = svc.startSession(mei, now);
+        careease.account.AccountService restarted = new careease.account.AccountService(adir.getPath(), dir.getPath() + "/no-config.txt", false);
+        restarted.load();
+        check("session: still signed in after the server restarts", restarted.accountFor(token, now) != null
+                && restarted.accountFor(token, now).getId() == mei.getId());
+        String file = new String(java.nio.file.Files.readAllBytes(new File(adir, "sessions.txt").toPath()), "UTF-8");
+        check("session: the file never holds the token itself", !file.contains(token));
+        check("session: using the app keeps you signed in", !restarted.renewSession(token, now)
+                && restarted.renewSession(token, now.plusDays(20)) && restarted.accountFor(token, now.plusDays(45)) != null);
+        // caregiver site: private family link + code, chosen by the older person
+        CareEaseSystem meiData = restarted.systemFor(mei);
+        careease.care.Caregiver son = meiData.addCaregiver("Daniel", "Son", "+60 12-345 6789");
+        careease.care.Caregiver withLink = restarted.createFamilyLink(mei, son.getId());
+        String link = withLink.getLink();
+        String code = withLink.getCode();
+        check("family: a link and a readable 8-letter code are made", link.length() == 48
+                && code.matches("[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}"));
+        careease.account.FamilyAccess fa = restarted.openFamily(link);
+        check("family: the link opens this person's data for this caregiver", fa.getAccount().getId() == mei.getId()
+                && fa.getCaregiver().getName().equals("Daniel"));
+        check("family: the code works typed loosely", restarted.linkForCode(" " + code.toLowerCase().replace("-", " ") + " ", "phone-1", now).equals(link));
+        String famFile = new String(java.nio.file.Files.readAllBytes(new File(adir, "family_links.txt").toPath()), "UTF-8");
+        check("family: the shared file never holds the link or code", !famFile.contains(link) && !famFile.contains(code.replace("-", "")));
+        careease.account.AccountService again2 = new careease.account.AccountService(adir.getPath(), dir.getPath() + "/no-config.txt", false);
+        again2.load();
+        check("family: the link still works after a restart", again2.openFamily(link).getAccount().getId() == mei.getId());
+        for (int i = 0; i < 5; i++) {
+            expectInvalid("family: wrong code refused", () -> restarted.linkForCode("ABCD-EFGH", "phone-2", now));
+        }
+        boolean codeLocked = false;
+        try {
+            restarted.linkForCode(code, "phone-2", now);
+        } catch (careease.exception.TooManyAttemptsException e) {
+            codeLocked = true;
+        }
+        check("family: 5 wrong codes lock that device for a while", codeLocked
+                && restarted.linkForCode(code, "phone-3", now).equals(link));
+        String oldLink = link;
+        String newLink = restarted.createFamilyLink(mei, son.getId()).getLink();
+        check("family: a new link replaces the old one", !newLink.equals(oldLink)
+                && expectAuth(() -> restarted.openFamily(oldLink)) && restarted.openFamily(newLink) != null);
+        restarted.removeFamilyLink(mei, son.getId());
+        check("family: turning the link off works at once", expectAuth(() -> restarted.openFamily(newLink))
+                && !meiData.getCaregivers().findById(son.getId()).hasLink());
+        check("family: nonsense links are refused", expectAuth(() -> restarted.openFamily("not-a-link")));
+        int[] week = meiData.weekSummary(java.time.LocalDateTime.now());
+        check("family: weekly summary counts planned doses", week.length == 6 && week[1] == 0 && week[0] == 0);
+
+        restarted.signOut(token);
+        careease.account.AccountService third = new careease.account.AccountService(adir.getPath(), dir.getPath() + "/no-config.txt", false);
+        third.load();
+        check("session: signing out is remembered after a restart", third.accountFor(token, now) == null);
+    }
+
     private static void accountTests() throws Exception {
         File dir = new File(System.getProperty("java.io.tmpdir"), "careease-accounts-" + System.nanoTime());
         dir.mkdirs();
@@ -205,7 +388,8 @@ public class SelfTest {
         String token = svc.startSession(mei, now);
         check("session: token finds the account", svc.accountFor(token, now) == mei && token.length() == 64);
         check("session: unknown token finds nobody", svc.accountFor("f".repeat(64), now) == null);
-        check("session: expires after 7 days", svc.accountFor(token, now.plusDays(8)) == null);
+        check("session: lasts 30 days, then ends", svc.accountFor(token, now.plusDays(29)) == mei
+                && svc.accountFor(token, now.plusDays(31)) == null);
         String token2 = svc.startSession(mei, now);
         svc.signOut(token2);
         check("session: signing out ends it", svc.accountFor(token2, now) == null);

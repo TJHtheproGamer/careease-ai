@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Cloud, Sparkles, Wind } from 'lucide-react'
 import { api, type ThoughtReflection } from '../../lib/api'
 import { useSystemStatus } from '../../lib/SystemStatus'
+import { useDraft } from '../../lib/useDraft'
 import { Milo } from '../../components/garden/Milo'
 import { GARDEN_BASE, useGarden } from './gardenContext'
 import { SupportCard } from './parts'
@@ -18,7 +19,7 @@ export default function RainyThoughts() {
   const { gt, lang, run, milo, setMilo } = useGarden()
   const status = useSystemStatus()
   const reduce = useReducedMotion()
-  const [text, setText] = useState('')
+  const [text, setText] = useDraft('rainy-thought') // a half-written thought is not lost
   const [stage, setStage] = useState<Stage>('write')
   const [reflection, setReflection] = useState<ThoughtReflection | null>(null)
   const [busy, setBusy] = useState(false)

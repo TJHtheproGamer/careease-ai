@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
@@ -12,6 +12,14 @@ import { Logo } from '../components/AppShell'
 import { Button } from '../components/ui'
 
 const POINT_ICON = [Lock, KeyRound, Globe2]
+/** The last username used on this device (never the password), so returning people only type their password. */
+const LAST_USER_KEY = 'careease.lastUsername'
+function remember(name?: string) {
+  try { if (name) localStorage.setItem(LAST_USER_KEY, name) } catch { /* private browsing */ }
+}
+function lastUsername() {
+  try { return localStorage.getItem(LAST_USER_KEY) ?? '' } catch { return '' }
+}
 
 /** Only same-site paths are allowed after signing in, so a link can never send someone to another website. */
 function safeNext(raw: string | null) {
@@ -31,7 +39,15 @@ export default function Auth({ mode }: { mode: 'signin' | 'signup' }) {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const signup = mode === 'signup'
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(() => (mode === 'signin' ? lastUsername() : ''))
+  const userRef = useRef<HTMLInputElement>(null)
+  const passRef = useRef<HTMLInputElement>(null)
+  // put the cursor where typing starts: the password when the username is already filled in
+  useEffect(() => {
+    ;(username && mode === 'signin' ? passRef : userRef).current?.focus()
+    // only when the page opens or switches between sign in and create account
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode])
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -42,21 +58,39 @@ export default function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    // Enter in the username box moves on to the password instead of trying with an empty password
+    if (username.trim() && !password) {
+      passRef.current?.focus()
+      return
+    }
+    if (!username.trim()) {
+      userRef.current?.focus()
+      return
+    }
     setBusy(true)
     setError(null)
     setFields({})
     try {
       if (signup) {
-        await api.signUp(username, password)
+        const me = await api.signUp(username, password)
+        remember(me.username)
         await pushToServer()
       } else {
-        await api.signIn(username, password)
+        const me = await api.signIn(username, password)
+        remember(me.username)
         await reloadFromServer()
       }
       await refresh()
       navigate(next, { replace: true })
     } catch (err) {
-      if (err instanceof ApiError && err.fields) setFields(err.fields)
+      if (err instanceof ApiError && err.fields) {
+        setFields(err.fields)
+        // after a wrong password, clear it and put the cursor back so they can simply type it again
+        if (err.fields.password && !signup) {
+          setPassword('')
+          setTimeout(() => passRef.current?.focus(), 0)
+        }
+      }
       else setError(err instanceof ApiError ? err.message : String(err))
     } finally {
       setBusy(false)
@@ -133,7 +167,8 @@ export default function Auth({ mode }: { mode: 'signin' | 'signup' }) {
               <span className="font-bold">{a.username}</span>
               <span className="relative mt-1.5 block">
                 <UserRound className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
-                <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false}
+                <input ref={userRef} value={username} onChange={(e) => setUsername(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && username.trim() && !password) { e.preventDefault(); passRef.current?.focus() } }} autoComplete="username" autoCapitalize="none" spellCheck={false}
                   maxLength={30} required aria-invalid={!!fields.username} aria-describedby="username-help"
                   className={clsx('min-h-14 w-full rounded-2xl border bg-surface pl-12 pr-4 text-lg outline-none focus:ring-2 focus:ring-brand/25',
                     fields.username ? 'border-danger' : 'border-line focus:border-brand')} />
@@ -147,7 +182,7 @@ export default function Auth({ mode }: { mode: 'signin' | 'signup' }) {
               <span className="font-bold">{a.password}</span>
               <span className="relative mt-1.5 block">
                 <KeyRound className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
-                <input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
+                <input ref={passRef} type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
                   autoComplete={signup ? 'new-password' : 'current-password'} maxLength={100} required
                   aria-invalid={!!fields.password} aria-describedby="password-help"
                   className={clsx('min-h-14 w-full rounded-2xl border bg-surface pl-12 pr-24 text-lg outline-none focus:ring-2 focus:ring-brand/25',

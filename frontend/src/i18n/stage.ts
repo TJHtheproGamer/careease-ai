@@ -9,6 +9,10 @@ export interface StageText {
   tryLive: string
   watchDemo: string
   openApp: string
+  /** one line under Open my CareEase */
+  openAppSub: string
+  /** label over the two smaller buttons */
+  orFirst: string
   proof: string[]
   tryTitle: string
   tryIntro: string
@@ -58,6 +62,8 @@ export const STAGE_TEXT: Record<Lang, StageText> = {
     tryLive: 'Try it live',
     watchDemo: 'Watch the 60-second demo',
     openApp: 'Open my CareEase',
+    openAppSub: 'Your medicines, reports and reminders',
+    orFirst: 'Or see how it works first',
     proof: ['4 languages', 'Works offline', 'Never diagnoses'],
     tryTitle: 'Turn a lab report into plain words',
     tryIntro: 'Paste the lines from a blood test, or try our example.',
@@ -105,6 +111,8 @@ export const STAGE_TEXT: Record<Lang, StageText> = {
     tryLive: 'Cuba sekarang',
     watchDemo: 'Tonton demo 60 saat',
     openApp: 'Buka CareEase saya',
+    openAppSub: 'Ubat, laporan dan peringatan anda',
+    orFirst: 'Atau lihat cara ia berfungsi dahulu',
     proof: ['4 bahasa', 'Berfungsi luar talian', 'Tidak mendiagnosis'],
     tryTitle: 'Tukar laporan makmal kepada kata-kata mudah',
     tryIntro: 'Tampal baris daripada ujian darah, atau cuba contoh kami.',
@@ -152,6 +160,8 @@ export const STAGE_TEXT: Record<Lang, StageText> = {
     tryLive: '立即试用',
     watchDemo: '观看60秒演示',
     openApp: '打开我的 CareEase',
+    openAppSub: '您的药物、报告和提醒',
+    orFirst: '或者先看看如何使用',
     proof: ['4种语言', '可离线使用', '绝不诊断'],
     tryTitle: '把化验报告变成简单的话',
     tryIntro: '粘贴验血报告的内容，或试试我们的例子。',
@@ -199,6 +209,8 @@ export const STAGE_TEXT: Record<Lang, StageText> = {
     tryLive: 'இப்போதே முயலுங்கள்',
     watchDemo: '60 நொடி டெமோ பாருங்கள்',
     openApp: 'என் CareEase திற',
+    openAppSub: 'உங்கள் மருந்துகள், அறிக்கைகள், நினைவூட்டல்கள்',
+    orFirst: 'அல்லது முதலில் இது எப்படி வேலை செய்கிறது என்று பாருங்கள்',
     proof: ['4 மொழிகள்', 'இணையமின்றி இயங்கும்', 'நோயறிதல் இல்லை'],
     tryTitle: 'ஆய்வக அறிக்கையை எளிய வார்த்தைகளாக மாற்றுங்கள்',
     tryIntro: 'இரத்த பரிசோதனை வரிகளை ஒட்டுங்கள், அல்லது எங்கள் உதாரணத்தை முயலுங்கள்.',

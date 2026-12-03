@@ -29,28 +29,75 @@ const Ctor: RecognitionCtor | undefined =
 
 export const recognitionSupported = !!Ctor
 
-/** Starts listening; calls onText with live text and onDone with the final sentence. Returns a stop function. */
+/** How patient the microphone is: older voices pause, speak slowly, or take a moment to start. */
+const START_WAIT_MS = 10000 // nothing said yet: keep waiting this long
+const PAUSE_MS = 3500 // after some words: a pause this long means "I have finished"
+const MAX_MS = 45000 // never listen longer than this
+
+/**
+ * Starts listening; calls onText with live text and onDone with the final sentence. Returns a stop function.
+ * Unlike the browser default (which stops at the first short pause), it keeps listening through pauses and
+ * slow speech, and quietly restarts if the browser gives up before anything was said.
+ */
 export function listen(lang: Lang, onText: (t: string) => void, onDone: (t: string) => void, onError: (msg: string) => void) {
   if (!Ctor) {
     onError('unsupported')
     return () => {}
   }
-  const rec = new Ctor()
-  rec.lang = TAGS[lang]
-  rec.interimResults = true
-  rec.continuous = false
+  const started = Date.now()
   let finalText = ''
-  rec.onresult = (e) => {
-    let interim = ''
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i]
-      if (r.isFinal) finalText += r[0].transcript
-      else interim += r[0].transcript
-    }
-    onText(finalText + interim)
+  let interim = ''
+  let finished = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let rec: Recognition
+
+  const finish = () => {
+    if (finished) return
+    finished = true
+    if (timer) clearTimeout(timer)
+    try { rec.stop() } catch { /* already stopped */ }
+    onDone((finalText + ' ' + interim).replace(/\s+/g, ' ').trim())
   }
-  rec.onerror = (e) => onError(e.error === 'not-allowed' ? 'Microphone permission was refused.' : e.error)
-  rec.onend = () => onDone(finalText.trim())
-  rec.start()
-  return () => rec.stop()
+  const wait = (ms: number) => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(finish, Math.max(0, Math.min(ms, MAX_MS - (Date.now() - started))))
+  }
+
+  const begin = () => {
+    rec = new Ctor()
+    rec.lang = TAGS[lang]
+    rec.interimResults = true
+    rec.continuous = true
+    rec.onresult = (e) => {
+      interim = ''
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i]
+        if (r.isFinal) finalText += (finalText ? ' ' : '') + r[0].transcript.trim()
+        else interim += r[0].transcript
+      }
+      onText((finalText + ' ' + interim).trim())
+      wait(PAUSE_MS)
+    }
+    rec.onerror = (e) => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return // handled by onend / the timers
+      finished = true
+      if (timer) clearTimeout(timer)
+      onError(e.error === 'not-allowed' ? 'Microphone permission was refused.' : e.error)
+    }
+    rec.onend = () => {
+      if (finished) return
+      const heardSomething = (finalText + interim).trim().length > 0
+      // the browser stopped by itself: keep going while there is time and the person has not finished
+      if (Date.now() - started < MAX_MS && (!heardSomething || timer)) {
+        try { begin() } catch { finish() }
+      } else {
+        finish()
+      }
+    }
+    rec.start()
+  }
+
+  begin()
+  wait(START_WAIT_MS)
+  return finish
 }

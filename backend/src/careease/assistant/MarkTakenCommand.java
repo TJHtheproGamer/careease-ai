@@ -21,7 +21,26 @@ public class MarkTakenCommand extends VoiceCommand {
 
     @Override
     protected String triggers() {
-        return "\\b(took|taken|have taken|i take)\\b|sudah (makan|ambil|minum)|吃了|服了|吃过|எடுத்தேன்|எடுத்துவிட்டேன்";
+        return "\\b(took|taken|have taken|i take)\\b"
+                // how people really say it: "I ate my pills", "dah makan ubat", "吃完药了"
+                + "|\\b(ate|had|swallowed|finished) (my |the )?(pills?|medicines?|tablets?|meds)\\b"
+                + "|(sudah|dah) (makan|ambil|minum)|吃了|服了|吃过|吃完|எடுத்தேன்|எடுத்துவிட்டேன்|சாப்பிட்டேன்";
+    }
+
+    /**
+     * A question ("what should I take?", "have I taken my medicine?", "sudahkah saya makan ubat?") must never tick
+     * off a dose: older people often check before they take something. Questions go on to ShowReminders instead.
+     */
+    @Override
+    public boolean matches(String lower) {
+        if (careease.rx.Patterns.find(lower, "\\?|？|^(what|when|which|how|have i|did i|do i|should i|shall i|can i|is it)\\b"
+                + "|^(apa|bila|perlukah|sudahkah|dah ke)\\b|\\b(ke|kah)\\s*$|吗|嗎|几点|什么时候|சாப்பிட்டேனா|எடுத்தேனா|எப்போது"
+                // "I forgot if I took my pills": unsure is not the same as taken
+                + "|forg[eo]t|not sure|don'?t remember|can'?t remember|lupa|tak ingat|tidak ingat|tidak pasti"
+                + "|忘了|忘记|不记得|记不得|不确定|மறந்து|நினைவில்லை")) {
+            return false;
+        }
+        return super.matches(lower);
     }
 
     @Override

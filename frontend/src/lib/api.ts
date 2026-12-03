@@ -150,7 +150,20 @@ export interface Clinic {
 }
 export interface ClinicList { usedYourLocation: boolean; note: string; clinics: Clinic[] }
 export interface Booking { appointment: Appointment; caregiversNotified: boolean; notifiedNames: string }
-export interface Caregiver { id: number; name: string; relation: string; phone: string }
+export interface Caregiver {
+  id: number; name: string; relation: string; phone: string
+  /** private family link and code, only on the older person's own Family page; null when turned off */
+  link?: string | null; code?: string | null
+}
+/** What the caregiver site shows (opened with a family link; read-only except ticking alerts as seen). */
+export interface FamilyView {
+  patientName: string; updatedAt: string
+  caregiver: { id: number; name: string; relation: string }
+  doses: { reminderId: number; medicationName: string; dosage: string; time: string; caregiverStatus: 'TAKEN' | 'MISSED' | 'DUE' | 'UPCOMING' }[]
+  unseen: number; alerts: CaregiverAlert[]
+  nextAppointment: { title: string; place: string; when: string } | null
+  week: { taken: number; planned: number; missed: number; exercise: number; exerciseGoal: number; wellbeing: number; helpCalls: number }
+}
 export interface CaregiverAlert {
   id: number; type: 'EMERGENCY' | 'MISSED_DOSE' | 'APPOINTMENT'; severity: 'HIGH' | 'MEDIUM' | 'INFO'
   time: string; message: string; recipients: string; channel: string; seen: boolean
@@ -217,15 +230,27 @@ async function request<T>(path: string, method = 'GET', form?: Record<string, Fo
       if (v !== undefined && v !== null) body.append(k, String(v))
     }
   }
-  let res: Response
-  try {
-    res = await fetch(`/api${path}`, { method, body })
-  } catch {
-    throw new ApiError(0, 'Cannot reach the CareEase server. Is the Java backend running?')
+  let res: Response | undefined
+  // Reading is safe to repeat: when the connection blips or a sleeping server is waking up (502/503/504),
+  // try again quietly twice before showing anything. Saving is never repeated, so nothing happens twice.
+  const tries = method === 'GET' ? 3 : 1
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    try {
+      res = await fetch(`/api${path}`, { method, body })
+      if (attempt < tries && (res.status === 502 || res.status === 503 || res.status === 504)) {
+        await new Promise((r) => setTimeout(r, 1200 * attempt))
+        continue
+      }
+      break
+    } catch {
+      if (attempt === tries) throw new ApiError(0, 'Cannot reach the CareEase server. Is the Java backend running?')
+      await new Promise((r) => setTimeout(r, 1200 * attempt))
+    }
   }
+  if (!res) throw new ApiError(0, 'Cannot reach the CareEase server. Is the Java backend running?')
   if (res.status === 204) return undefined as T
   // signed out (or the session ended): let the app know so it can show the sign-in page
-  if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('careease:signed-out'))
+  if (res.status === 401 && !path.startsWith('/auth/') && !path.startsWith('/family/')) window.dispatchEvent(new Event('careease:signed-out'))
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     throw new ApiError(res.status, data?.message ?? `Request failed (${res.status})`, data?.fields ?? undefined)
@@ -273,6 +298,8 @@ export const api = {
 
   assistant: (text: string, lang: Lang) => request<AssistantReply>('/assistant', 'POST', { text, lang }),
   nextAppointment: () => request<Appointment | null>('/appointments'),
+  upcomingAppointments: () => request<Appointment[]>('/appointments/upcoming'),
+  todaysAppointments: () => request<Appointment[]>('/appointments/upcoming?fromToday=1'),
 
   clinics: (lang: Lang, lat?: number, lon?: number) =>
     request<ClinicList>(`/clinics?lang=${lang}` + (lat !== undefined && lon !== undefined ? `&lat=${lat}&lon=${lon}` : '')),
@@ -301,6 +328,13 @@ export const api = {
   removeCaregiver: (id: number, lang: Lang) => request<CaregiverView>(`/caregiver/people/${id}?lang=${lang}`, 'DELETE'),
   emergency: (note: string, lang: Lang) => request<CaregiverView>('/caregiver/emergency', 'POST', { note, lang }),
   markAlertSeen: (id: number, lang: Lang) => request<CaregiverView>(`/caregiver/alerts/${id}/seen`, 'POST', { lang }),
+  createFamilyLink: (id: number, lang: Lang) => request<CaregiverView>(`/caregiver/people/${id}/link`, 'POST', { lang }),
+  removeFamilyLink: (id: number, lang: Lang) => request<CaregiverView>(`/caregiver/people/${id}/link?lang=${lang}`, 'DELETE'),
+  // the caregiver site (no sign-in; the private link is the key)
+  familyView: (link: string, lang: Lang) => request<FamilyView>(`/family/${encodeURIComponent(link)}?lang=${lang}`),
+  familySeen: (link: string, id: number, lang: Lang) =>
+    request<FamilyView>(`/family/${encodeURIComponent(link)}/alerts/${id}/seen`, 'POST', { lang }),
+  familyCode: (code: string) => request<{ link: string }>('/family/code', 'POST', { code }),
 
   phrases: () => request<{ phrases: Phrase[]; demoScript: string[] }>('/translate/phrases'),
   explainTerms: (text: string, lang: Lang) => request<TermLookup>('/translate/terms/explain', 'POST', { text, lang }),

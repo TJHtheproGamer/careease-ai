@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { api, ApiError, type LabReport, type LabReportSummary, type LabResult, type LabStatus } from '../lib/api'
 import { shrinkImage } from '../lib/image'
+import { useDraft } from '../lib/useDraft'
 import { useSystemStatus } from '../lib/SystemStatus'
 import { usePreferences } from '../context/Preferences'
 import { REPORT_TEXT } from '../i18n/report'
@@ -117,7 +118,7 @@ export default function ReportExplainer() {
   const lang = prefs.language
   const rt = REPORT_TEXT[lang]
   const status = useSystemStatus()
-  const [text, setText] = useState('')
+  const [text, setText, clearDraft] = useDraft('report') // kept on this device until it is explained
   const [report, setReport] = useState<LabReport | null>(null)
   const [history, setHistory] = useState<LabReportSummary[]>([])
   const [busy, setBusy] = useState(false)
@@ -144,6 +145,7 @@ export default function ReportExplainer() {
       const wait = prefs.reduceMotion ? 0 : Math.max(0, 2200 - (Date.now() - started))
       await new Promise((ok) => setTimeout(ok, wait))
       setReport(r)
+      clearDraft()
       setOnlyOutside(false)
       loadHistory()
       window.scrollTo({ top: 0, behavior: 'smooth' })

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
 import {
@@ -99,7 +99,6 @@ export default function BookAppointment() {
   const { prefs } = usePreferences()
   const lang = prefs.language
   const c = CARE_TEXT[lang]
-  const navigate = useNavigate()
   const [params] = useSearchParams()
   const startReason = REASONS.find((r) => r === params.get('reason')) ?? null
   const fromVoice = params.get('voice') === '1'
@@ -417,7 +416,6 @@ export default function BookAppointment() {
                   </p>
                 )}
                 <div className="flex flex-wrap justify-center gap-3">
-                  <Button size="lg" icon={<Users className="size-5" />} onClick={() => navigate('/medibridge/family')}>{c.openFamily}</Button>
                   <Link to="/dashboard" className="inline-flex min-h-11 items-center rounded-xl border border-line px-6 py-3.5 text-lg font-semibold hover:bg-surface-2">{c.home}</Link>
                 </div>
               </Card>

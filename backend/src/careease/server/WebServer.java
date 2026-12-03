@@ -11,6 +11,8 @@ import careease.exception.CareEaseException;
 import careease.exception.InvalidInputException;
 import careease.exception.NotFoundException;
 import careease.model.Appointment;
+import careease.store.AppointmentBook;
+import careease.calendar.CalendarFile;
 import careease.care.CaregiverAlert;
 import careease.care.Clinic;
 import careease.care.VoiceAnswer;
@@ -99,10 +101,35 @@ public class WebServer {
             String token = cookie(ex, SESSION_COOKIE);
             LocalDateTime now = LocalDateTime.now();
             account = accounts.accountFor(token, now);
+            if (account != null && accounts.renewSession(token, now)) {
+                setSession(ex, token); // keep regular visitors signed in
+            }
             system = account == null ? null : accounts.systemFor(account);
+            int lang = Lang.index(p.get("lang", "en"));
+            if (path.equals("/api/calendar.ics")) {
+                // today's to-do as a phone calendar file: the phone pops up each medicine time and visit
+                if (system == null) {
+                    throw new AuthException("Please sign in to use CareEase.");
+                }
+                sendCalendar(ex, CalendarFile.build(system, "u" + account.getId(), null, lang, now));
+                return;
+            }
+            if (path.startsWith("/api/family/") && path.endsWith("/calendar.ics")) {
+                // the same reminders for a family carer's phone, opened with their private family link
+                String[] fseg = path.substring("/api/family/".length()).split("/");
+                careease.account.FamilyAccess fa = accounts.openFamily(fseg[0]);
+                sendCalendar(ex, CalendarFile.build(fa.getSystem(), "u" + fa.getAccount().getId() + "-f" + fa.getCaregiver().getId(),
+                        fa.getSystem().getProfile().getDisplayName(), lang, now));
+                return;
+            }
             String json;
             if (path.startsWith("/api/auth/")) {
                 json = auth(ex, path.substring("/api/auth/".length()), method, p, token, now);
+            } else if (path.startsWith("/api/family/")) {
+                // the caregiver site: opened with a private family link, never with the family member's own sign-in
+                account = null;
+                system = null;
+                json = family(ex, path.substring("/api/family/".length()).split("/"), method, p, now);
             } else {
                 if (system == null && !isPublic(path)) {
                     throw new AuthException("Please sign in to use CareEase.");
@@ -133,7 +160,7 @@ public class WebServer {
         return path.equals("/api/system/status") || path.equals("/api/system")
                 || path.equals("/api/impact")
                 || path.equals("/api/reports/sample") || path.equals("/api/reports/preview")
-                || path.equals("/api/accessibility/languages");
+                || path.equals("/api/accessibility/languages") || path.startsWith("/api/family/");
     }
 
     /** /api/auth/... - create an account, sign in, sign out, who am I. */
@@ -284,6 +311,17 @@ public class WebServer {
             case "caregiver":
                 return caregiver(seg, get, post, delete, p, lang);
             case "appointments":
+                if (seg.length == 2 && seg[1].equals("upcoming")) {
+                    Appointment[] up = new Appointment[AppointmentBook.MAX];
+                    java.time.LocalDateTime from = p.getBool("fromToday")
+                            ? java.time.LocalDate.now().atStartOfDay() : java.time.LocalDateTime.now();
+                    int n = system.upcomingAppointments(from, up);
+                    JsonBuilder uj = new JsonBuilder().beginArray();
+                    for (int i = 0; i < n; i++) {
+                        up[i].toJson(uj);
+                    }
+                    return uj.endArray().toString();
+                }
                 Appointment a = system.nextAppointment();
                 if (a == null) {
                     return "null";
@@ -559,7 +597,7 @@ public class WebServer {
 
     /** /api/reports... - the medical report explainer. */
     private String reports(String[] seg, boolean get, boolean post, boolean delete, Params p, int lang) throws CareEaseException {
-        boolean live = system.getAi().isLive();
+        // sample and preview are public (Try it live), so nobody may be signed in yet: ask about AI only when needed
         if (seg.length == 1 && get) {
             JsonBuilder j = new JsonBuilder().beginArray();
             for (int i = 0; i < system.getLabReports().size(); i++) {
@@ -586,7 +624,7 @@ public class WebServer {
                 r = system.explainReport(p.get("text", ""), p.getBool("sample") ? LabReport.SAMPLE : LabReport.TEXT, lang);
             }
             JsonBuilder j = new JsonBuilder();
-            r.toJson(j, lang, live);
+            r.toJson(j, lang, system.getAi().isLive());
             return j.toString();
         }
         if (seg.length == 2 && delete) {
@@ -595,7 +633,7 @@ public class WebServer {
         }
         if (seg.length == 2 && get) {
             JsonBuilder j = new JsonBuilder();
-            system.findReport(parseId(seg[1])).toJson(j, lang, live);
+            system.findReport(parseId(seg[1])).toJson(j, lang, system.getAi().isLive());
             return j.toString();
         }
         throw new NotFoundException("Unknown reports request");
@@ -689,7 +727,12 @@ public class WebServer {
         if (part.equals("people") && seg.length == 2 && post) {
             system.addCaregiver(p.get("name", ""), p.get("relation", ""), p.get("phone", ""));
         } else if (part.equals("people") && seg.length == 3 && delete) {
+            accounts.removeFamilyLink(account, parseId(seg[2])); // their family link stops working too
             system.removeCaregiver(parseId(seg[2]));
+        } else if (part.equals("people") && seg.length == 4 && seg[3].equals("link") && post) {
+            accounts.createFamilyLink(account, parseId(seg[2]));
+        } else if (part.equals("people") && seg.length == 4 && seg[3].equals("link") && delete) {
+            accounts.removeFamilyLink(account, parseId(seg[2]));
         } else if (part.equals("emergency") && post) {
             system.reportEmergency(p.get("note", ""), LocalDateTime.now());
         } else if (part.equals("alerts") && seg.length == 4 && seg[3].equals("seen") && post) {
@@ -721,6 +764,65 @@ public class WebServer {
             system.getAlerts().newest(i).toJson(j, patient, lang);
         }
         return j.endArray().endObject().toString();
+    }
+
+    /**
+     * /api/family/... - the caregiver site. "code" turns a typed code into the family link; everything else starts
+     * with the link: GET shows the family view, POST alerts/{id}/seen ticks an alert. Family cannot change anything else.
+     */
+    private String family(HttpExchange ex, String[] seg, String method, Params p, LocalDateTime now) throws CareEaseException {
+        int lang = Lang.index(p.get("lang", "en"));
+        if (seg.length == 1 && seg[0].equals("code") && method.equals("POST")) {
+            String link = accounts.linkForCode(p.get("code", ""), device(ex), now);
+            return new JsonBuilder().beginObject().field("link", link).endObject().toString();
+        }
+        careease.account.FamilyAccess fa = accounts.openFamily(seg[0]);
+        system = fa.getSystem();
+        if (seg.length == 4 && seg[1].equals("alerts") && seg[3].equals("seen") && method.equals("POST")) {
+            system.markAlertSeen(parseId(seg[2]));
+        } else if (seg.length != 1 || !method.equals("GET")) {
+            throw new NotFoundException("Unknown family request");
+        }
+        system.checkMissedDoses(now);
+        String patient = system.getProfile().getDisplayName();
+        JsonBuilder j = new JsonBuilder().beginObject().field("patientName", patient).field("updatedAt", now.withNano(0).toString())
+                .key("caregiver");
+        fa.getCaregiver().toFamilyJson(j);
+        j.key("doses").beginArray();
+        DoseEntry[] doses = system.todaySchedule();
+        for (int i = 0; i < doses.length; i++) {
+            DoseEntry d = doses[i];
+            j.beginObject().field("reminderId", d.getReminder().getId()).field("medicationName", d.getMedication().getName())
+                    .field("dosage", d.getMedication().getDosage()).field("time", d.getReminder().getTime().toString())
+                    .field("caregiverStatus", CareEaseSystem.caregiverStatus(d, now.toLocalTime())).endObject();
+        }
+        j.endArray().field("unseen", system.getAlerts().unseen()).key("alerts").beginArray();
+        int shown = Math.min(30, system.getAlerts().size());
+        for (int i = 0; i < shown; i++) {
+            system.getAlerts().newest(i).toJson(j, patient, lang);
+        }
+        j.endArray();
+        careease.model.Appointment next = system.nextAppointment();
+        if (next == null) {
+            j.field("nextAppointment", (String) null);
+        } else {
+            j.key("nextAppointment").beginObject().field("title", next.getTitle()).field("place", next.getPlace())
+                    .field("when", next.getWhen().toString()).endObject();
+        }
+        int[] w = system.weekSummary(now);
+        j.key("week").beginObject().field("taken", w[0]).field("planned", w[1]).field("missed", w[2])
+                .field("exercise", w[3]).field("exerciseGoal", CareEaseSystem.REHAB_WEEKLY_GOAL)
+                .field("wellbeing", w[4]).field("helpCalls", w[5]).endObject();
+        return j.endObject().toString();
+    }
+
+    /** Which device is asking (for counting wrong family codes): the first forwarded address, or the connection. */
+    private static String device(HttpExchange ex) {
+        String fwd = ex.getRequestHeaders().getFirst("X-Forwarded-For");
+        if (fwd != null && !fwd.isEmpty()) {
+            return fwd.split(",")[0].trim();
+        }
+        return ex.getRemoteAddress() == null ? "unknown" : ex.getRemoteAddress().getAddress().getHostAddress();
     }
 
     private static double parseDouble(String s, String field) throws InvalidInputException {
@@ -774,6 +876,12 @@ public class WebServer {
         if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
         if (name.endsWith(".webp")) return "image/webp";
         return "application/octet-stream";
+    }
+
+    /** Sends a calendar file; "inline" lets an iPhone offer "Add All" and an Android phone open it in Calendar. */
+    private static void sendCalendar(HttpExchange ex, CalendarFile file) throws IOException {
+        ex.getResponseHeaders().set("Content-Disposition", "inline; filename=\"careease-reminders.ics\"");
+        sendBytes(ex, 200, "text/calendar; charset=utf-8", file.text(CalendarFile.utcNow()).getBytes(StandardCharsets.UTF_8));
     }
 
     private static void send(HttpExchange ex, int status, String json) throws IOException {

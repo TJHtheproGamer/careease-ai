@@ -329,12 +329,18 @@ public class CareEaseSystem {
         if (medications.isFull()) {
             throw new InvalidInputException("name", "You already track " + MedicationBook.MAX + " medicines. Delete one first.");
         }
+        // a double tap (or scanning the same box twice) must not create two reminders for one medicine
+        for (int i = 0; i < medications.size(); i++) {
+            Medication same = medications.get(i);
+            if (same.getName().equalsIgnoreCase(cleanName) && same.getDosage().equalsIgnoreCase(TextFile.clean(dosage))) {
+                throw new InvalidInputException("name", same.getName() + " is already in your medicines. You can change its times there.");
+            }
+        }
         LocalTime[] parsed = new LocalTime[timeCount];
         for (int i = 0; i < timeCount; i++) {
-            try {
-                parsed[i] = LocalTime.parse(times[i].trim());
-            } catch (DateTimeParseException | NullPointerException e) {
-                throw new InvalidInputException("reminders", "\"" + times[i] + "\" is not a valid time. Use HH:mm, e.g. 08:30.");
+            parsed[i] = careease.util.TimeText.parse(times[i]); // "8am", "8.30" and "830" all work, not only "08:30"
+            if (parsed[i] == null) {
+                throw new InvalidInputException("reminders", "\"" + times[i] + "\" is not a time we understand. Try 8:30 or 8.30 pm.");
             }
             for (int k = 0; k < i; k++) {
                 if (parsed[k].equals(parsed[i])) {
@@ -414,6 +420,31 @@ public class CareEaseSystem {
         return activities.countSince(type, LocalDateTime.now().minusDays(7));
     }
 
+    /**
+     * The simple weekly summary for family (last 7 days): doses ticked as taken, doses planned (today's schedule
+     * times 7, an estimate when medicines changed this week), missed-dose alerts, exercise sessions, wellbeing
+     * moments and calls for help. Order: taken, planned, missed, exercise, wellbeing, helpCalls.
+     */
+    public int[] weekSummary(LocalDateTime now) {
+        LocalDateTime since = now.minusDays(7);
+        int planned = 0;
+        for (int i = 0; i < medications.size(); i++) {
+            planned += medications.get(i).getReminderCount() * 7;
+        }
+        int missed = 0;
+        int help = 0;
+        for (int i = 0; i < alerts.size(); i++) {
+            careease.care.CaregiverAlert a = alerts.newest(i);
+            if (a.getTime().isAfter(since)) {
+                missed += a instanceof careease.care.MissedDoseAlert ? 1 : 0;
+                help += a instanceof careease.care.EmergencyAlert ? 1 : 0;
+            }
+        }
+        int taken = Math.min(planned, activities.countSince(Activity.MEDICATION, "Took ", since));
+        return new int[]{taken, planned, missed, activities.countSince(Activity.REHAB, since),
+                activities.countSince(Activity.WELLBEING, since), help};
+    }
+
     // ================================================================ prescriptions
 
     /** Reads a photo of a prescription with the AI service (OCR), then explains it like typed text. */
@@ -461,7 +492,7 @@ public class CareEaseSystem {
         p.setParsed(parser.parse(clean));
         if (ai.isLive()) {
             try {
-                p.setAiExplanation(ai.askText("prescription-explain", explainRules(lang), describe(p)), Lang.CODES[lang]);
+                p.setAiExplanation(careease.ai.SeniorStyle.withNote(ai.askText("prescription-explain", explainRules(lang), describe(p)), lang), Lang.CODES[lang]);
             } catch (AIServiceException e) {
                 // the rule-based explanation is still shown; the screen says the AI part is unavailable
             }
@@ -474,7 +505,9 @@ public class CareEaseSystem {
 
     private static String explainRules(int lang) {
         return "You help elderly patients understand their prescription. Write in " + Lang.ENGLISH_NAMES[lang]
-                + ", in plain words, at most 5 short sentences, no markdown. Use ONLY the information given. "
+                + ", in plain words a 12-year-old understands, at most 5 short sentences, no markdown. Use ONLY the information given. "
+                + "Go medicine by medicine: when to take it and how, in that order. "
+                + "If the text lists points to check with the pharmacist, mention them calmly in one sentence. "
                 + "Never add, change or suggest a dose, medicine, timing or treatment. Never diagnose. "
                 + "Do not say what a medicine is for unless the text says it. "
                 + "If something is marked unclear, tell them to ask their pharmacist or doctor.";
@@ -489,7 +522,38 @@ public class CareEaseSystem {
                     .append(simple == null ? "instruction unclear" : simple)
                     .append(item.isClear() ? "" : " (some parts unclear)").append('\n');
         }
+        String[] names = new String[p.getItemCount()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = p.getItem(i).getName();
+        }
+        careease.rx.MedicineWarning[] found = new careease.rx.MedicineWarning[10];
+        int n = careease.rx.MedicineGuide.check(names, names.length, found);
+        if (n > 0) {
+            sb.append("Points to check with the pharmacist:\n");
+            for (int i = 0; i < n; i++) {
+                sb.append("- ").append(found[i].text(Lang.EN)).append('\n');
+            }
+        }
         return sb.toString();
+    }
+
+    /**
+     * Possible double doses and well-known risky pairs among the medicines this person tracks, for the voice
+     * assistant ("check my medicines"). Advice is always to ask a pharmacist; nothing is changed.
+     */
+    public careease.rx.MedicineWarning[] checkMyMedicines() {
+        String[] names = new String[medications.size()];
+        for (int i = 0; i < names.length; i++) {
+            Medication m = medications.get(i);
+            names[i] = (m.getName() + " " + m.getDosage()).trim(); // "Amlodipine 5 mg" and "Amlodipine 10 mg" stay apart
+        }
+        careease.rx.MedicineWarning[] found = new careease.rx.MedicineWarning[20];
+        int n = careease.rx.MedicineGuide.check(names, names.length, found);
+        careease.rx.MedicineWarning[] out = new careease.rx.MedicineWarning[n];
+        for (int i = 0; i < n; i++) {
+            out[i] = found[i];
+        }
+        return out;
     }
 
     public Prescription latestPrescription() {
@@ -620,6 +684,7 @@ public class CareEaseSystem {
             aiText = ai.askText("term-simplifier", "Explain the medical word or sentence in plain " + Lang.ENGLISH_NAMES[lang]
                     + " for an elderly patient, in at most 3 short sentences, no markdown. Give the general meaning only. "
                     + "Do not diagnose, do not give treatment or dose advice. If it is not a medical term, say so.", clean);
+            aiText = careease.ai.SeniorStyle.withNote(aiText, lang);
         }
         return new TermLookup(found, n, aiText);
     }
@@ -1171,7 +1236,7 @@ public class CareEaseSystem {
         LabReport r = new LabReport(labReports.newId(), LocalDateTime.now().withNano(0), source, clean, parsed);
         if (ai.isLive()) {
             try {
-                r.setAiExplanation(ai.askText("report-explain", reportRules(lang), describeReport(r)), Lang.CODES[lang]);
+                r.setAiExplanation(careease.ai.SeniorStyle.withNote(ai.askText("report-explain", reportRules(lang), describeReport(r)), lang), Lang.CODES[lang]);
             } catch (AIServiceException e) {
                 // the rule-based cards are still shown; the screen says the AI part is unavailable
             }
@@ -1210,7 +1275,8 @@ public class CareEaseSystem {
 
     private static String reportRules(int lang) {
         return "You help an elderly patient understand a laboratory report. Write in " + Lang.ENGLISH_NAMES[lang]
-                + ", in plain words, at most 6 short sentences, no markdown. Use ONLY the results given. Say what the tests "
+                + ", in plain words a 12-year-old understands, at most 6 short sentences, no markdown. Use ONLY the results given. "
+                + "Start with the most important point. Say what the tests "
                 + "measure in general and which results the report shows outside its own reference range. Never diagnose, "
                 + "never name a disease the patient might have, never suggest a treatment, medicine, diet or dose. "
                 + "End by encouraging them to go through the results with their doctor.";
@@ -1430,6 +1496,11 @@ public class CareEaseSystem {
 
     public Appointment nextAppointment() {
         return appointments.next(LocalDateTime.now());
+    }
+
+    /** Upcoming appointments, soonest first; returns how many were put in {@code out}. */
+    public int upcomingAppointments(LocalDateTime now, Appointment[] out) {
+        return appointments.upcoming(now, out);
     }
 
     public AppointmentBook getAppointments() {

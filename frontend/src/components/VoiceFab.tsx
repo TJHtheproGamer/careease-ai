@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { AnimatePresence, motion } from 'framer-motion'
+import clsx from 'clsx'
+import { ArrowRight, MessageCircle, Mic, Square, X } from 'lucide-react'
+import { api, ApiError, type Lang } from '../lib/api'
+import { listen } from '../lib/recognition'
+import { speak as speakRaw, stopSpeaking } from '../lib/speech'
+import { usePreferences } from '../context/Preferences'
+import { UX_TEXT } from '../i18n/ux'
+import { EaseAvatar } from './ui'
+
+const TEXT: Record<Lang, { button: string; listening: string; tapAgain: string; again: string; open: string; fullChat: string; close: string; thinking: string }> = {
+  en: { button: 'Talk to Ease', listening: 'I am listening. Take your time…', tapAgain: 'Tap the microphone and speak.', again: 'Speak again', open: 'Open it', fullChat: 'Open full chat', close: 'Close', thinking: 'Thinking…' },
+  ms: { button: 'Cakap dengan Ease', listening: 'Saya sedang mendengar. Ambil masa anda…', tapAgain: 'Tekan mikrofon dan bercakap.', again: 'Cakap lagi', open: 'Buka', fullChat: 'Buka sembang penuh', close: 'Tutup', thinking: 'Sedang berfikir…' },
+  zh: { button: '和 Ease 说话', listening: '我在听，请慢慢说…', tapAgain: '点麦克风，然后说话。', again: '再说一次', open: '打开', fullChat: '打开完整对话', close: '关闭', thinking: '正在思考…' },
+  ta: { button: 'Ease உடன் பேசுங்கள்', listening: 'நான் கேட்கிறேன். நிதானமாகப் பேசுங்கள்…', tapAgain: 'மைக்கைத் தட்டிப் பேசுங்கள்.', again: 'மீண்டும் பேசு', open: 'திற', fullChat: 'முழு உரையாடலைத் திற', close: 'மூடு', thinking: 'யோசிக்கிறேன்…' },
+}
+
+/**
+ * A round microphone button that floats at the bottom of every app screen. One tap opens a small pop-up that
+ * starts listening at once, sends what was said to the Java assistant, shows and reads out the answer.
+ */
+export function VoiceFab() {
+  const { t, prefs, update, speak } = usePreferences()
+  const x = TEXT[prefs.language]
+  const u = UX_TEXT[prefs.language]
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [open, setOpen] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [heard, setHeard] = useState('')
+  const [reply, setReply] = useState<{ text: string; go?: string | null } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const stopRef = useRef<() => void>(() => {})
+
+  // close the pop-up when the page changes, and stop the microphone when it closes
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => { if (!open) { stopRef.current(); setListening(false) } }, [open])
+  useEffect(() => () => stopRef.current(), [])
+
+  const go = (to: string) => { setOpen(false); navigate(to) }
+
+  const ask = async (text: string) => {
+    setBusy(true)
+    try {
+      const r = await api.assistant(text, prefs.language)
+      const replyLang = r.language ?? prefs.language
+      setReply({ text: r.reply, go: r.navigate })
+      if (r.action === 'elderlyOn') update({ elderlyMode: true })
+      if (r.action === 'elderlyOff') update({ elderlyMode: false })
+      if (r.action === 'ACCESSIBLE_BOOKING' && r.navigate) {
+        update({ elderlyMode: true, language: replyLang })
+        const target = r.navigate + '&voice=1'
+        let moved = false
+        const move = () => { if (!moved) { moved = true; go(target) } }
+        speakRaw(r.reply, replyLang, 0.92, move)
+        setTimeout(move, 12000)
+        return
+      }
+      if (r.action === 'EMERGENCY_MODE' && r.navigate) {
+        update({ elderlyMode: true })
+        speakRaw(r.reply, replyLang, 0.92)
+        go(r.navigate)
+        return
+      }
+      speak(r.reply, replyLang)
+    } catch (e) {
+      const msg = e instanceof ApiError && e.status !== 0 ? e.message : u.serverDown
+      setReply({ text: msg })
+      speak(msg)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startListening = () => {
+    stopSpeaking()
+    setNotice(null)
+    setReply(null)
+    setHeard('')
+    setListening(true)
+    stopRef.current = listen(
+      prefs.language,
+      setHeard,
+      (final) => {
+        setListening(false)
+        if (final.trim()) { setHeard(final); ask(final) }
+      },
+      (err) => {
+        setListening(false)
+        setNotice(err === 'unsupported' ? t('speechUnsupported') : err)
+      },
+    )
+  }
+
+  const toggleMic = () => (listening ? stopRef.current() : startListening())
+
+  const openPopup = () => {
+    setOpen(true)
+    startListening()
+  }
+
+  // the full assistant page already has its own big microphone
+  if (pathname.startsWith('/medibridge/assistant')) return null
+
+  return (
+    <div className="print:hidden">
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="dialog" aria-modal="false" aria-label={x.button}
+            initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.96 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-x-3 bottom-44 z-40 mx-auto max-w-sm rounded-3xl border border-line bg-surface p-5 shadow-lift sm:inset-x-auto sm:right-6 sm:w-[22rem] lg:bottom-28"
+          >
+            <div className="flex items-center gap-3">
+              <EaseAvatar size={40} thinking={busy || listening} />
+              <p className="flex-1 text-lg font-extrabold">{u.chatName}</p>
+              <button type="button" onClick={() => setOpen(false)} aria-label={x.close}
+                className="grid size-11 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
+                <X className="size-5" aria-hidden />
+              </button>
+            </div>
+
+            <div className="mt-4 flex min-h-24 flex-col gap-3" aria-live="polite">
+              {heard && <p className="self-end rounded-2xl rounded-br-md bg-brand px-4 py-2.5 text-white">{heard}</p>}
+              {listening && !heard && <p className="text-lg text-muted">{x.listening}</p>}
+              {busy && <p className="text-muted">{x.thinking}</p>}
+              {reply && (
+                <div className="rounded-2xl rounded-bl-md bg-surface-2 px-4 py-3">
+                  <p className="text-lg leading-relaxed">{reply.text}</p>
+                  {reply.go && (
+                    <button type="button" onClick={() => go(reply.go!)}
+                      className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 font-bold text-white">
+                      {x.open} <ArrowRight className="size-4" aria-hidden />
+                    </button>
+                  )}
+                </div>
+              )}
+              {notice && <p className="text-sm font-semibold text-danger" role="alert">{notice}</p>}
+              {!listening && !busy && !reply && !notice && !heard && <p className="text-muted">{x.tapAgain}</p>}
+            </div>
+
+            <div className="mt-4 flex items-center gap-3">
+              <button type="button" onClick={toggleMic} disabled={busy}
+                aria-label={listening ? x.close : x.again}
+                className={clsx('relative grid size-16 shrink-0 place-items-center rounded-full text-white shadow-lift transition-colors disabled:opacity-60',
+                  listening ? 'bg-danger' : 'bg-brand')}>
+                {listening && <span className="absolute inset-0 animate-ping rounded-full bg-danger/40" aria-hidden />}
+                {listening ? <Square className="relative size-6" aria-hidden /> : <Mic className="relative size-7" aria-hidden />}
+              </button>
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                {!listening && <span className="font-bold">{x.again}</span>}
+                <button type="button" onClick={() => go('/medibridge/assistant')}
+                  className="inline-flex min-h-9 items-center gap-1.5 text-sm font-bold text-brand hover:underline">
+                  <MessageCircle className="size-4" aria-hidden /> {x.fullChat}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <motion.button
+        type="button"
+        onClick={() => (open ? setOpen(false) : openPopup())}
+        aria-label={x.button}
+        aria-expanded={open}
+        whileTap={{ scale: 0.94 }}
+        className={clsx('fixed bottom-24 right-4 z-40 flex min-h-16 items-center gap-2 rounded-full pl-4 pr-5 font-extrabold shadow-lift ring-4 ring-surface transition-colors sm:right-6 lg:bottom-8',
+          open ? 'border border-line bg-surface-2 text-ink' : 'bg-hero text-white')}
+      >
+        <span className={clsx('grid size-10 place-items-center rounded-full', open ? 'bg-surface' : 'bg-white/20')}>
+          {open ? <X className="size-6" aria-hidden /> : <Mic className="size-6" aria-hidden />}
+        </span>
+        <span className="hidden sm:inline">{x.button}</span>
+      </motion.button>
+    </div>
+  )
+}
