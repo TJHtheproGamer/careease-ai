@@ -26,7 +26,7 @@ Needs a JDK 21+ and Node.js 20+. No Maven, no database. RehabVision's camera mod
 .\run.ps1            # Java backend (8081) + React dev server -> open http://localhost:5173
 .\run.ps1 -OnePort   # build React once, Java serves everything on http://localhost:8081
 .\run.ps1 -Demo      # same, but every new account starts with the fictional demo data (Mdm. Lim)
-.\run.ps1 -Test      # 298 plain-Java self-tests
+.\run.ps1 -Test      # 301 plain-Java self-tests
 ```
 
 By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)` then
@@ -35,7 +35,7 @@ By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)`
 ## Publish it as a website
 
 The whole app is one Docker image: Java serves the API **and** the built React site on one port
-(`Dockerfile`, multi-stage: build React → compile Java and run the 298 self-tests → small Java 21 runtime).
+(`Dockerfile`, multi-stage: build React → compile Java and run the 301 self-tests → small Java 21 runtime).
 
 **Free on Render (about 10 minutes):**
 1. Put this folder on GitHub (a new repository; `config.txt`, `data/`, `accounts/` and the demo folders are git-ignored, so no keys, passwords or health data go up).
@@ -235,7 +235,7 @@ Start with `.\run.ps1 -Demo` and create an account: it starts with the fictional
 7. **Emergency Mode:** press the red **Help** button → **Open Emergency Mode**. 999 is the first, biggest button. Tap "Chest pain" and "Dizzy": the card updates in English for the paramedic; press **Speak to responders**, switch the card to Bahasa Melayu, and **Show big card**.
 8. **Report explainer:** MediBridge → **Report explainer** → **Try a sample report**. 11 results become visual cards; 4 are outside the report's range (haemoglobin low, glucose and HbA1c high, and total cholesterol above `< 5.2` even though the lab printed no flag). Tap **Outside range**, then **Copy my questions**, then switch the language to 中文 and the cards follow.
 9. **MindGarden** (Mind & Motion → MindGarden; add `?time=day` or `?time=night` to fix the sky): Milo greets you. **Activities → Check-in → Stressed**: Milo looks worried, +1 seed, three gentle options. **Rainy Thoughts**: write "I'm worried about my exam" → **Reflect** (gentle questions) → **Let it drift** (+1 token). **Breathe with Milo** with 3 breaths (+2 drops, level up). Back in the garden, tap the tulip to water it: it blooms and Milo celebrates. **Memories**: add one. **My Journey**: the charts.
-10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (298 checks).
+10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (301 checks).
 
 **How the two halves connect (for the report):** every screen calls `fetch('/api/...')` with a form-encoded body
 (`frontend/src/lib/api.ts`). `server/WebServer` (JDK `HttpServer`) reads it with `util/Params`, calls one method on

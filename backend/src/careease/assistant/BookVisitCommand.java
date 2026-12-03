@@ -5,8 +5,8 @@ import careease.exception.CareEaseException;
 
 /**
  * "I don't feel well, I want to see a doctor" / "我不舒服，我想看医生" - starts the guided booking task.
- * It does not book anything by itself: it opens the step-by-step booking screen in Elderly Mode, in the language
- * the person spoke, and every step still needs their confirmation. It never guesses what the illness is.
+ * It does not book anything by itself: it opens the step-by-step booking screen in the language the person spoke
+ * (it leaves Elderly Mode as the person set it), and every step still needs their confirmation. It never guesses what the illness is.
  */
 public class BookVisitCommand extends VoiceCommand {
     private static final String[] START = {
@@ -40,7 +40,6 @@ public class BookVisitCommand extends VoiceCommand {
     @Override
     public AssistantReply run(CareEaseSystem system, int lang, String lower) throws CareEaseException {
         boolean unwell = careease.rx.Patterns.find(lower, UNWELL);
-        system.setElderlyMode(true);
         return new AssistantReply(intent(), say(unwell ? START : BOOK, lang),
                 "/medibridge/book?reason=" + (unwell ? "UNWELL" : "OTHER"), "ACCESSIBLE_BOOKING");
     }

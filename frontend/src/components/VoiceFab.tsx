@@ -57,7 +57,7 @@ export function VoiceFab() {
       if (r.action === 'elderlyOn') update({ elderlyMode: true })
       if (r.action === 'elderlyOff') update({ elderlyMode: false })
       if (r.action === 'ACCESSIBLE_BOOKING' && r.navigate) {
-        update({ elderlyMode: true, language: replyLang })
+        update({ language: replyLang })
         const target = r.navigate + '&voice=1'
         let moved = false
         const move = () => { if (!moved) { moved = true; go(target) } }
@@ -66,7 +66,6 @@ export function VoiceFab() {
         return
       }
       if (r.action === 'EMERGENCY_MODE' && r.navigate) {
-        update({ elderlyMode: true })
         speakRaw(r.reply, replyLang, 0.92)
         go(r.navigate)
         return

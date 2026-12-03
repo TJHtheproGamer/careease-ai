@@ -708,7 +708,10 @@ public class SelfTest {
         AssistantReply zh = s.ask("我不舒服，我想看医生", Lang.EN);
         check("voice: Mandarin 'I feel unwell, I want to see a doctor' starts booking", "BOOK_VISIT".equals(zh.getIntent())
                 && zh.getLanguage() == Lang.ZH && zh.getText().contains("预约医生"));
-        check("voice: booking switches on Elderly Mode", s.getProfile().isElderlyMode());
+        check("voice: booking leaves Elderly Mode as it was", !s.getProfile().isElderlyMode());
+        check("voice: 'book a visit for my elderly mother' is a booking, not Elderly Mode", "BOOK_VISIT".equals(s.ask("book a doctor for my elderly mother", Lang.EN).getIntent()));
+        check("voice: 'make the text bigger' still turns on Elderly Mode", "ELDERLY_MODE".equals(s.ask("make the text bigger", Lang.EN).getIntent()) && s.getProfile().isElderlyMode());
+        check("voice: 'turn off elderly mode' turns it off", "ELDERLY_MODE".equals(s.ask("turn off elderly mode", Lang.EN).getIntent()) && !s.getProfile().isElderlyMode());
         check("voice: Malay 'saya tak sihat' answered in Malay", s.ask("Saya tak sihat, nak jumpa doktor", Lang.EN).getLanguage() == Lang.MS);
         check("voice: 'book a hospital appointment' is a booking", "BOOK_VISIT".equals(s.ask("I want to book a hospital appointment", Lang.EN).getIntent()));
         check("voice: 'open my appointment information' still reads the next one", "APPOINTMENT".equals(s.ask("Open my appointment information", Lang.EN).getIntent()));

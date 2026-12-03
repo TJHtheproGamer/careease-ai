@@ -37,7 +37,6 @@ public class EmergencyCommand extends VoiceCommand {
 
     @Override
     public AssistantReply run(CareEaseSystem system, int lang, String lower) throws CareEaseException {
-        system.setElderlyMode(true);
         return new AssistantReply(intent(), say(TEXT, lang), "/emergency", "EMERGENCY_MODE");
     }
 }

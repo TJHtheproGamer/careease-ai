@@ -18,7 +18,8 @@ public class AccessibilityCommand extends VoiceCommand {
 
     @Override
     protected String triggers() {
-        return "elderly|bigger|larger|big text|large text|can't see|cannot see|warga emas|besarkan|长者|大字|放大|முதியோர்|பெரிய";
+        return "elderly mode|senior mode|(bigger|larger|big|large|smaller) (text|font|words|letters|buttons)|(text|font|words|letters|buttons|it|everything) (bigger|larger|smaller)"
+                + "|mod warga emas|besarkan (teks|tulisan|huruf)|长者模式|大字|放大字|முதியோர் பயன்முறை|பெரிய எழுத்து";
     }
 
     @Override

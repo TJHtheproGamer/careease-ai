@@ -73,9 +73,9 @@ export default function VoiceAssistant() {
       if (r.action === 'elderlyOff') update({ elderlyMode: false })
       add({ who: 'ease', text: r.reply, navigate: r.navigate })
       if (r.action === 'ACCESSIBLE_BOOKING' && r.navigate) {
-        // The guided task: switch the whole app to the language the person spoke and to Elderly Mode,
+        // The guided task: switch the whole app to the language the person spoke,
         // then open the booking steps once the answer has been read out.
-        update({ elderlyMode: true, language: replyLang })
+        update({ language: replyLang })
         setSpokenLang(replyLang)
         const target = r.navigate + '&voice=1'
         let moved = false
@@ -85,7 +85,6 @@ export default function VoiceAssistant() {
         return
       }
       if (r.action === 'EMERGENCY_MODE' && r.navigate) {
-        update({ elderlyMode: true })
         speakRaw(r.reply, replyLang, 0.92)
         navigate(r.navigate)
         return
