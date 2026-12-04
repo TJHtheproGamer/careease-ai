@@ -12,8 +12,8 @@ Hackathon prototype. Fictional demo data only. CareEase supports, but never repl
 | | **Family & caregivers:** family see whether today's doses were taken; a dose 1 hour late, a booked visit or the **Help** button creates an alert in a labelled demo outbox (no real SMS is sent) | ✅ |
 | | **Emergency Mode:** a large SOS button (call 999) comes first, then a shortcut to call the emergency contact, the preferred language, tap-to-choose symptoms, and an **emergency communication card** written by Java in English, Malay, Chinese or Tamil for responders. It can be shown full screen or read aloud. It never diagnoses or delays calling 999. Opens from the red Help button, the MediBridge hub, or by saying "救命" / "help me" / "tolong saya" | ✅ |
 | | **Report explainer (Medical Report Visualizer):** paste a lab report, take a photo (needs an AI key) or try the sample. Java reads each result line, matches it to a 22-test glossary and compares the value **only with the reference range printed on the report**. Each result becomes a visual card: *What was measured? / What does it mean? / Is it within the lab's reference range?* (with a range bar) */ What should I ask my doctor?* It works in all 4 languages, has an "outside range" filter, copyable questions and read-aloud. It never diagnoses or suggests treatment | ✅ |
-| **Term simplifier** | Type a medical word or sentence and get a plain explanation with a three-picture story (40 terms × 4 languages), read aloud. The Java translation engine and clinic phrasebook stay in the backend | ✅ |
-| **Mind & Motion** | RehabVision: camera pose tracking (MediaPipe in the browser), 3 exercises, Java rep counter with posture tips, adjustable targets, clearly labelled simulated demo without a camera | ✅ |
+| **Term simplifier** | Type a medical word or sentence and get a plain explanation with a real photo for each word (52 terms × 4 languages), read aloud. The Java translation engine and clinic phrasebook stay in the backend | ✅ |
+| **Mind & Motion** | RehabVision: camera pose tracking (MediaPipe in the browser), 10 sitting and standing exercises with moving picture cards, Java rep counter with posture tips, adjustable targets, clearly labelled simulated demo without a camera · **Healthy Kitchen**: 30 Malaysian home recipes (Malay, Chinese and Indian, e.g. lighter nasi lemak, asam pedas, chicken rice, yong tau foo, bubur lambuk, sambar) in 4 languages with real food photos, each with a Java health check: nutrition per serving, carb portions, salt against the day's limit, the KKM Healthy Plate ("suku-suku separuh") with one tip, and notes for the person's own medicines (warfarin and greens, some antibiotics and milk, potassium, regular meals on insulin); "good for you" from their health notes, allergy warnings, a step-by-step cook-along with timers, a week planner and a combined shopping list | ✅ |
 | | **Digital twin:** a rounded 2D figure mirrors the person live, next to an animated *target movement*; it shows knee, hip and shoulder angles, body lean, reps, a movement status (Good / Needs adjustment + tip) and a "your movement vs target" comparison. Includes a new chair-supported squat; the good-form share is saved with each practice | ✅ |
 | | **MindGarden (cozy wellbeing game):** a living animated garden with 5 levels that grow only from activities; **Milo**, a companion with 5 moods (happy, sad, calm, excited, sleeping) and many lines, optional AI replies; daily check-in with 5 emotion cards (stressed/sad days offer breathing, Rainy Thoughts or a gentle challenge, plus support contacts); **Breathe with Milo** with a glowing flower (4s/4s by default, adjustable, pause/stop); **Rainy Thoughts** (keep as a memory cloud, reflect with gentle questions, or let it drift away unsaved); seeds, water drops and flower tokens to plant, water and unlock 8 plants; a weekly decoration; a Garden Memories book; a My Journey page with charts. No streaks, no leaderboards, nothing lost on missed days | ✅ |
 | **Accessibility** | Elderly Mode, high contrast, Voice Mode (read aloud + voice commands), 4 languages | ✅ |
@@ -26,7 +26,7 @@ Needs a JDK 21+ and Node.js 20+. No Maven, no database. RehabVision's camera mod
 .\run.ps1            # Java backend (8081) + React dev server -> open http://localhost:5173
 .\run.ps1 -OnePort   # build React once, Java serves everything on http://localhost:8081
 .\run.ps1 -Demo      # same, but every new account starts with the fictional demo data (Mdm. Lim)
-.\run.ps1 -Test      # 301 plain-Java self-tests
+.\run.ps1 -Test      # 359 plain-Java self-tests
 ```
 
 By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)` then
@@ -35,7 +35,7 @@ By hand: `javac -encoding UTF-8 -d backend/out (all .java files in backend/src)`
 ## Publish it as a website
 
 The whole app is one Docker image: Java serves the API **and** the built React site on one port
-(`Dockerfile`, multi-stage: build React → compile Java and run the 301 self-tests → small Java 21 runtime).
+(`Dockerfile`, multi-stage: build React → compile Java and run the 359 self-tests → small Java 21 runtime).
 
 **Free on Render (about 10 minutes):**
 1. Put this folder on GitHub (a new repository; `config.txt`, `data/`, `accounts/` and the demo folders are git-ignored, so no keys, passwords or health data go up).
@@ -136,15 +136,27 @@ A son, daughter or carer can follow along on their own phone, without an account
 
 Only SHA-256 hashes of links and codes are kept in `accounts/family_links.txt` (`FamilyLinkBook`).
 
-## Phone reminders (free pop-ups, no SMS fees)
+## Pop-up reminders (Web Push, free, no SMS fees)
 
-Home shows **Today's to-do**: today's medicines and doctor visits as one timeline. Under it, **Add reminders to my phone**
-opens a calendar file (`/api/calendar.ics`) that Java builds from the same data (`CalendarFile`, `CalendarItem` →
-`MedicineTime`, `DoctorVisit`). The phone's own calendar then pops up every medicine time (repeating daily) and a day
-and an hour before each visit, even when CareEase is closed. Family carers get the same button on the family site
-(`/api/family/{link}/calendar.ics`), with each alert named after the person they look after.
-Real SMS or WhatsApp would need a paid sender and an always-on server, so it is not used.
-Re-add the file after changing medicines or booking a visit; Android may use the calendar's own default alert time.
+Home shows **Today's to-do**: today's medicines and doctor visits as one timeline. Under it, one tap on
+**Turn on pop-up reminders** asks the browser for permission and subscribes it to Web Push. From then on Java's
+`ReminderScheduler` checks every minute and pops up each medicine time, and a day and an hour before each doctor visit,
+even when CareEase is closed. Nothing is added by hand, and changes to medicines or visits take effect straight away.
+
+- The times come from the same `CalendarItem` hierarchy (`MedicineTime`, `DoctorVisit`) in each device's own time zone.
+  Medicines already ticked as taken don't pop up. Tapping a pop-up opens the dashboard or the appointments page.
+- The `careease.push` package is plain Java: `WebPushCrypto` does the RFC 8291 encryption (ECDH P-256, HKDF, AES-128-GCM)
+  and the VAPID ES256 signature (RFC 8292). `Base64Url` is hand-written. `PushBook` keeps devices in
+  `push_subscriptions.txt`. A self-test checks the encryption byte for byte against the RFC's own worked example.
+- The browser side is `frontend/public/sw.js` (the service worker that shows the pop-up) and `PhoneReminders.tsx`.
+- **iPhone:** pop-ups need iOS 16.4+ and CareEase added to the Home Screen (Share → Add to Home Screen); the card explains this.
+- **Server keys:** set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (make a pair with
+  `java -cp backend/out careease.Main --vapid-keys`). Without them, keys are created in the accounts folder, and on Render's
+  free plan they are lost when the disk is wiped, so phones must tap the button again. `VAPID_SUBJECT` is optional.
+- **Render free plan:** the server sleeps after about 15 minutes without visitors, and no pop-ups are sent while it sleeps.
+  Keep it awake with a free uptime pinger (for example every 10 minutes), or use a paid always-on plan.
+- The calendar file (`/api/calendar.ics`) is still offered under "Other way", and family carers get it on the family site
+  (`/api/family/{link}/calendar.ics`), with each alert named after the person they look after.
 
 ## New account vs demo data
 
@@ -177,6 +189,7 @@ The person can also turn AI help off in the welcome or on **Profile → Privacy*
 | Translating a doctor/patient sentence | Java phrasebook first (`translate/PhrasebookTranslator`), then AI if a key is set (`AiTranslator`); otherwise marked *Not translated*, never guessed |
 | Consultation summary | Java rules (`translate/summary/SummaryRule` subclasses) quoting the exact words; optional AI summary, labelled |
 | Term simplifier | Java glossary (`translate/Glossary`); AI only for words not in it, labelled |
+| Term and food photos | Real photos from Wikimedia Commons (CC0, public domain or CC BY), saved in `frontend/public/photos`; the photographer and licence are listed under "Photo credits" on each page |
 | Finding body points in the camera picture | The browser (MediaPipe Pose) - input only, like speech-to-text. Video never leaves the device |
 | Joint angles, rep counting, partial/too-fast reps, feedback | Java (`rehab/Pose`, `rehab/Exercise` subclasses, `rehab/RepCounter`), about 10 frames a second |
 | Digital twin: every joint angle, body lean, movement criteria, target posture | Java (`rehab/JointAngles`, `Exercise.checkForm()` / `referenceTarget()` overridden per exercise, `rehab/FormCheck`); the browser only draws the figures |
@@ -197,14 +210,14 @@ The person can also turn AI help off in the welcome or on **Profile → Privacy*
 | **Frontend ↔ backend connection** | React `fetch('/api/...')` with form-encoded bodies → `server/WebServer` (JDK `com.sun.net.httpserver`) → `core/CareEaseSystem` → JSON built by `util/JsonBuilder`. In development Vite forwards `/api` to port 8081; with `-OnePort` Java also serves the built React files |
 | **GUI** | React + TypeScript + Tailwind (`frontend/`) |
 | **No Java Collections** | Plain arrays + counters everywhere: `MedicationBook.meds` + `count`, `Medication.reminders` + `reminderCount`, `ActivityLog.items`, `PrescriptionArchive.items`, `PrescriptionParser.Result.items` + `itemCount`, `ConsultationBook.items`, `Consultation.utterances` + `count`, `RehabLog.items`, `GardenJournal.items`, `GardenPlot.plants`, `KeepsakeBox.items`, `ClinicDirectory.items`, `CaregiverBook.items`, `AlertLog.items`, `EmergencyCard.symptoms` (boolean[]), `LabReport.results` + `count`, `LabReportArchive.items`, clinics sorted by insertion sort into a `Clinic[]`, `Pose.x/y/v`, `Params.keys/values`. Only `java.util.regex` is used, for text matching |
-| **Inheritance & polymorphism** | `DoseRule` → `OnceDaily`, `TwiceDaily`, `ThreeTimesDaily`, `FourTimesDaily`, `AtBedtime`, `AsNeeded` (each overrides `pattern()`, `slots()`, `labels()`, some `simplify()`) · `VoiceCommand` → 9 commands incl. `BookVisitCommand`, `EmergencyCommand` (`run()`) · `TextFileStore` → `MedicationBook`, `ActivityLog`, `AppointmentBook`, `PrescriptionArchive`, `ConsultationBook`, `RehabLog`, `GardenJournal`, `GardenPlot`, `KeepsakeBox`, `ClinicDirectory`, `CaregiverBook`, `AlertLog`, `EmergencyCardFile`, `LabReportArchive`, `AccountBook`, `SessionTable`, `FamilyLinkBook` · `CaregiverAlert` → `EmergencyAlert`, `MissedDoseAlert`, `AppointmentAlert` (`type()`, `severity()`, `message()` in 4 languages; rebuilt from the file by a factory) · `Translator` → `PhrasebookTranslator`, `AiTranslator` (`translate()`) · `SummaryRule` → `WarningRule`, `TestRule`, `FollowUpRule`, `MedicineRule`, `LifestyleRule`, `PatientQuestionRule`, `PatientReportRule`, `DoctorNoteRule` (`matches()`, `title()`, `tip()`) · `Exercise` → `SitToStand`, `ArmRaise`, `MarchingKneeLift`, `ChairSquat` (`measure()`, `checkForm()`, `referenceTarget()`, thresholds) · `WellbeingEntry` → `CheckIn`, `BreathingSession`, `ThoughtSession`, `ChallengeDone` (`type()`, `activityTitle()`, `extraFields()`; rebuilt from the file by a factory) · `Plant` → `Flower`, `Tree` (`dropsToBloom()`, `slots()`) · `Keepsake` → `GardenMemory`, `MemoryCloud` · `ThoughtTheme` → `SelfCriticismTheme`, `WorryTheme`, `LonelinessTheme`, `TirednessTheme`, `GeneralTheme` (`words()`, `text()`) · `ReferenceRange` → `BetweenRange`, `UpperLimit`, `LowerLimit` (`classify()`, `text()`, `low()`/`high()`) · `TriageLevel` → `EmergencyLevel`, `SeeDoctorLevel`, `WatchLevel` (`rank()`, `colour()`, `title()`, `action()`) · `ImpactMetric` → `TimeSavedMetric`, `ReportsMetric`, `RemindersMetric` (`perPersonPerYear()`, `assumption()`, `yours()`) · `AiProvider` → `GeminiProvider`, `OpenAiCompatibleProvider` · `MedicineWarning` → `DuplicateWarning`, `InteractionWarning` · `CalendarItem` → `MedicineTime`, `DoctorVisit` (`title()`, `start()`, `daily()`, `alertsBefore()`) · `CareEaseException` → 10 subclasses |
+| **Inheritance & polymorphism** | `DoseRule` → `OnceDaily`, `TwiceDaily`, `ThreeTimesDaily`, `FourTimesDaily`, `AtBedtime`, `AsNeeded` (each overrides `pattern()`, `slots()`, `labels()`, some `simplify()`) · `VoiceCommand` → 9 commands incl. `BookVisitCommand`, `EmergencyCommand` (`run()`) · `TextFileStore` → `MedicationBook`, `ActivityLog`, `AppointmentBook`, `PrescriptionArchive`, `ConsultationBook`, `RehabLog`, `MealPlan`, `GardenJournal`, `GardenPlot`, `KeepsakeBox`, `ClinicDirectory`, `CaregiverBook`, `AlertLog`, `EmergencyCardFile`, `LabReportArchive`, `AccountBook`, `SessionTable`, `FamilyLinkBook` · `CaregiverAlert` → `EmergencyAlert`, `MissedDoseAlert`, `AppointmentAlert` (`type()`, `severity()`, `message()` in 4 languages; rebuilt from the file by a factory) · `Translator` → `PhrasebookTranslator`, `AiTranslator` (`translate()`) · `SummaryRule` → `WarningRule`, `TestRule`, `FollowUpRule`, `MedicineRule`, `LifestyleRule`, `PatientQuestionRule`, `PatientReportRule`, `DoctorNoteRule` (`matches()`, `title()`, `tip()`) · `Exercise` → `SitToStand`, `SeatedKneeExtension`, `SeatedMarch`, `ArmRaise`, `SideArmRaise`, `SideStretch`, `MarchingKneeLift`, `HamstringCurl`, `SideLegRaise`, `ChairSquat` (`measure()`, `checkForm()`, `referenceTarget()`, `benefit()`, `minRange()`, thresholds) · `WellbeingEntry` → `CheckIn`, `BreathingSession`, `ThoughtSession`, `ChallengeDone` (`type()`, `activityTitle()`, `extraFields()`; rebuilt from the file by a factory) · `FoodTag` → `SoftFood`, `LowSalt`, `LowSugar`, `HighFibre`, `Protein`, `HeartFriendly` (`suits()` the person's health notes) · `MealSlot` → `Breakfast`, `Lunch`, `Dinner`, `Snack` · `Plant` → `Flower`, `Tree` (`dropsToBloom()`, `slots()`) · `Keepsake` → `GardenMemory`, `MemoryCloud` · `ThoughtTheme` → `SelfCriticismTheme`, `WorryTheme`, `LonelinessTheme`, `TirednessTheme`, `GeneralTheme` (`words()`, `text()`) · `ReferenceRange` → `BetweenRange`, `UpperLimit`, `LowerLimit` (`classify()`, `text()`, `low()`/`high()`) · `TriageLevel` → `EmergencyLevel`, `SeeDoctorLevel`, `WatchLevel` (`rank()`, `colour()`, `title()`, `action()`) · `ImpactMetric` → `TimeSavedMetric`, `ReportsMetric`, `RemindersMetric` (`perPersonPerYear()`, `assumption()`, `yours()`) · `AiProvider` → `GeminiProvider`, `OpenAiCompatibleProvider` · `MedicineWarning` → `DuplicateWarning`, `InteractionWarning` · `CalendarItem` → `MedicineTime`, `DoctorVisit` (`title()`, `start()`, `daily()`, `alertsBefore()`) · `CareEaseException` → 10 subclasses |
 | **Custom exceptions** | `CareEaseException` → `InvalidInputException`, `NotFoundException`, `DataFileException`, `AIServiceException`, `UnreadablePrescriptionException`, `UnreadableReportException`, `UnknownCommandException`, `NotEnoughResourcesException` (e.g. watering with no drops), `AuthException` (not signed in / wrong password, 401), `TooManyAttemptsException` (429). Each carries an HTTP status; the screen shows the message next to the right field |
 | **File I/O** | `backend/data/*.txt` (`profile`, `medications`, `reminders`, `activities`, `appointments`, `prescriptions`, `consultations`, `rehab_sessions`, `mindgarden`, `garden`, `keepsakes`, `clinics`, `caregivers`, `caregiver_alerts`, `emergency_card`, `lab_reports`, `ai_log`) via `util/TextFile`; reloaded on start (`SelfTest` checks the reload) |
 
 ## Users, screens and business rules
 
 **User:** a patient (often elderly), on one device. **Screens:** Landing, Dashboard, MediBridge, Prescription Scanner,
-My Medicines, Voice Assistant, See a doctor, Family & caregivers, Help dialog, Emergency Mode, Report explainer, Term simplifier, Mind & Motion, RehabVision, MindGarden, Accessibility, Welcome (3 steps), Profile & records, Try it live, Impact.
+My Medicines, Voice Assistant, See a doctor, Family & caregivers, Help dialog, Emergency Mode, Report explainer, Term simplifier, Mind & Motion, RehabVision, MindGarden, Healthy Kitchen, Accessibility, Welcome (3 steps), Profile & records, Try it live, Impact.
 
 **Rules (Java):** medicine name required; 1–6 reminder times in HH:mm, no duplicates; at most 50 medicines;
 doses are stored as written and never calculated; a dose is TAKEN (marked today), DUE (time passed) or UPCOMING;
@@ -235,7 +248,7 @@ Start with `.\run.ps1 -Demo` and create an account: it starts with the fictional
 7. **Emergency Mode:** press the red **Help** button → **Open Emergency Mode**. 999 is the first, biggest button. Tap "Chest pain" and "Dizzy": the card updates in English for the paramedic; press **Speak to responders**, switch the card to Bahasa Melayu, and **Show big card**.
 8. **Report explainer:** MediBridge → **Report explainer** → **Try a sample report**. 11 results become visual cards; 4 are outside the report's range (haemoglobin low, glucose and HbA1c high, and total cholesterol above `< 5.2` even though the lab printed no flag). Tap **Outside range**, then **Copy my questions**, then switch the language to 中文 and the cards follow.
 9. **MindGarden** (Mind & Motion → MindGarden; add `?time=day` or `?time=night` to fix the sky): Milo greets you. **Activities → Check-in → Stressed**: Milo looks worried, +1 seed, three gentle options. **Rainy Thoughts**: write "I'm worried about my exam" → **Reflect** (gentle questions) → **Let it drift** (+1 token). **Breathe with Milo** with 3 breaths (+2 drops, level up). Back in the garden, tap the tulip to water it: it blooms and Milo celebrates. **Memories**: add one. **My Journey**: the charts.
-10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 3 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (301 checks).
+10. **Show the code**: `CareEaseSystem` (business rules), a `TextFileStore` subclass, one inheritance hierarchy (e.g. `Exercise` → 10 exercises), a custom exception being shown under a form field, and `.\run.ps1 -Test` (359 checks).
 
 **How the two halves connect (for the report):** every screen calls `fetch('/api/...')` with a form-encoded body
 (`frontend/src/lib/api.ts`). `server/WebServer` (JDK `HttpServer`) reads it with `util/Params`, calls one method on

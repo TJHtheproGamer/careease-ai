@@ -31,6 +31,21 @@ public class ChairSquat extends Exercise {
     }
 
     @Override
+    public String benefit(int lang) {
+        return new String[] {"Stronger thighs and hips", "Peha dan pinggul lebih kuat", "大腿和臀部更有力", "வலுவான தொடைகள் மற்றும் இடுப்பு"}[lang];
+    }
+
+    @Override
+    public String position() {
+        return "STANDING";
+    }
+
+    @Override
+    public String view() {
+        return "SIDE";
+    }
+
+    @Override
     public double measure(Pose p) {
         return clearerSide(p, Pose.L_HIP, Pose.L_KNEE, Pose.L_ANKLE, Pose.R_HIP, Pose.R_KNEE, Pose.R_ANKLE);
     }

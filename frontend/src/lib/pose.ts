@@ -53,7 +53,48 @@ export function simulatedPoints(exercise: string, seconds: number, from: number,
   const a = from + (to - from) * wave
   const rad = (d: number) => (d * Math.PI) / 180
 
-  if (exercise === 'ARM_RAISE') {
+  if (exercise === 'SIDE_STRETCH') {
+    // facing the camera: hips stay put, the upper body tilts sideways by `a` degrees
+    const mid = { x: 320, y: 300 }, r = rad(a), len = 140
+    const sc = { x: mid.x + len * Math.sin(r), y: mid.y - len * Math.cos(r) }
+    const ox = 45 * Math.cos(r), oy = 45 * Math.sin(r)
+    const ls = { x: sc.x - ox, y: sc.y - oy }, rs = { x: sc.x + ox, y: sc.y + oy }
+    return [pt(ls.x, ls.y), pt(rs.x, rs.y), pt(ls.x - 15, ls.y + 80), pt(rs.x + 15, rs.y + 80), pt(290, 300), pt(350, 300),
+      pt(290, 385), pt(350, 385), pt(290, 465), pt(350, 465)]
+  }
+  if (exercise === 'SIDE_LEG_RAISE') {
+    // facing the camera: the left leg swings out to the side; `a` is the angle between the hip line and the thigh
+    const out = rad(a - 90)
+    const lk = { x: 290 - 85 * Math.sin(out), y: 300 + 85 * Math.cos(out) }
+    const la = { x: lk.x - 80 * Math.sin(out), y: lk.y + 80 * Math.cos(out) }
+    return [pt(275, 160), pt(365, 160), pt(262, 240), pt(378, 240), pt(290, 300), pt(350, 300),
+      pt(lk.x, lk.y), pt(350, 385), pt(la.x, la.y), pt(350, 465)]
+  }
+  if (exercise === 'SEATED_KNEE') {
+    // side-on, sitting: thigh flat on the chair, the shin swings from hanging down (90°) to straight out (180°)
+    const r = rad(a)
+    const hip = { x: 290, y: 300 }, knee = { x: 395, y: 300 }
+    const ankle = { x: knee.x - 110 * Math.cos(r), y: knee.y + 110 * Math.sin(r) }
+    return [pt(290, 150), pt(290, 150), pt(300, 225), pt(300, 225), pt(hip.x, hip.y), pt(hip.x, hip.y),
+      pt(knee.x, knee.y), pt(knee.x, knee.y), pt(ankle.x, ankle.y), pt(knee.x, 410)]
+  }
+  if (exercise === 'SEATED_MARCH') {
+    // side-on, sitting: one thigh lifts from flat (about 90° at the hip) towards the chest
+    const r = rad(a)
+    const hip = { x: 290, y: 300 }
+    const knee = { x: hip.x + 105 * Math.sin(r), y: hip.y - 105 * Math.cos(r) }
+    return [pt(290, 150), pt(290, 150), pt(300, 225), pt(300, 225), pt(hip.x, hip.y), pt(hip.x, hip.y),
+      pt(knee.x, knee.y), pt(395, 300), pt(knee.x, knee.y + 110), pt(395, 410)]
+  }
+  if (exercise === 'HAMSTRING_CURL') {
+    // side-on, standing (facing right): one heel lifts up behind as the knee bends
+    const r = rad(180 - a)
+    const knee = { x: 320, y: 375 }
+    const ankle = { x: knee.x - 90 * Math.sin(r), y: knee.y + 90 * Math.cos(r) }
+    return [pt(320, 130), pt(320, 130), pt(330, 215), pt(330, 215), pt(320, 280), pt(320, 280),
+      pt(knee.x, knee.y), pt(320, 375), pt(ankle.x, ankle.y), pt(320, 465)]
+  }
+  if (exercise === 'ARM_RAISE' || exercise === 'SIDE_ARM_RAISE') {
     const ls = { x: 270, y: 170 }, rs = { x: 370, y: 170 }
     const r = rad(a)
     const le = pt(ls.x - 90 * Math.sin(r), ls.y + 90 * Math.cos(r))

@@ -45,6 +45,12 @@ import careease.store.KeepsakeBox;
 import careease.garden.*;
 import careease.exception.NotEnoughResourcesException;
 import careease.store.RehabLog;
+import careease.store.MealPlan;
+import careease.food.MealPlanner;
+import careease.food.MealSlots;
+import careease.food.Recipe;
+import careease.food.RecipeBook;
+import careease.food.ShoppingList;
 import careease.rehab.Exercise;
 import careease.rehab.Exercises;
 import careease.rehab.Pose;
@@ -92,6 +98,7 @@ public class CareEaseSystem {
     private final TranslationService translator;
     private final ConsultationSummarizer summarizer = new ConsultationSummarizer();
     private final RehabLog rehabLog;
+    private final MealPlan mealPlan;
     private final GardenJournal journal;
     private final GardenPlot plot;
     private final KeepsakeBox keepsakes;
@@ -125,6 +132,7 @@ public class CareEaseSystem {
         consultations = new ConsultationBook(dataFolder);
         translator = new TranslationService(ai);
         rehabLog = new RehabLog(dataFolder);
+        mealPlan = new MealPlan(dataFolder);
         journal = new GardenJournal(dataFolder);
         plot = new GardenPlot(dataFolder);
         keepsakes = new KeepsakeBox(dataFolder);
@@ -165,6 +173,7 @@ public class CareEaseSystem {
         prescriptions.load();
         consultations.load();
         rehabLog.load();
+        mealPlan.load();
         journal.load();
         loadCareData();
         loadGardenData();
@@ -212,6 +221,7 @@ public class CareEaseSystem {
         prescriptions.save();
         consultations.save();
         rehabLog.save();
+        mealPlan.save();
         journal.save();
         plot.save();
         keepsakes.save();
@@ -705,7 +715,87 @@ public class CareEaseSystem {
     // ================================================================ RehabVision
 
     public static final int MAX_TARGET_REPS = 30;
-    private static final double MIN_RANGE_DEGREES = 25;
+
+    // ================================================================ Healthy Kitchen (meal planner)
+
+    public MealPlan getMealPlan() {
+        return mealPlan;
+    }
+
+    /** The health notes on the person's own emergency card, used only to say which recipes suit them. */
+    public String healthConditions() {
+        return emergencyCard.getCard().getConditions();
+    }
+
+    public String allergyNotes() {
+        return emergencyCard.getCard().getAllergies();
+    }
+
+    private Recipe findRecipe(String key) throws NotFoundException {
+        Recipe r = RecipeBook.byKey(key == null ? "" : key);
+        if (r == null) {
+            throw new NotFoundException("That recipe is not in the Healthy Kitchen.");
+        }
+        return r;
+    }
+
+    private static int mealSlot(int day, String slotKey) throws InvalidInputException {
+        if (day < 0 || day >= MealPlan.DAYS) {
+            throw new InvalidInputException("day", "Choose a day from Monday to Sunday.");
+        }
+        int slot = MealSlots.indexOf(slotKey);
+        if (slot < 0) {
+            throw new InvalidInputException("slot", "Choose breakfast, lunch, dinner or a snack.");
+        }
+        return slot;
+    }
+
+    /** Puts a recipe on one meal of the week (replacing what was there). Any recipe may go on any meal. */
+    public Recipe planMeal(int day, String slotKey, String recipeKey) throws CareEaseException {
+        int slot = mealSlot(day, slotKey);
+        Recipe r = findRecipe(recipeKey);
+        mealPlan.set(day, slot, r.getKey());
+        mealPlan.save();
+        return r;
+    }
+
+    public void removeMeal(int day, String slotKey) throws CareEaseException {
+        mealPlan.set(day, mealSlot(day, slotKey), null);
+        mealPlan.save();
+    }
+
+    public void clearMealPlan() throws DataFileException {
+        mealPlan.clearAll();
+        mealPlan.save();
+    }
+
+    /** Fills the empty meals of the week with safe, suitable recipes; returns how many were added. */
+    public int autoPlanMeals() throws DataFileException {
+        int filled = MealPlanner.fillWeek(mealPlan, healthConditions(), allergyNotes());
+        mealPlan.save();
+        if (filled > 0) {
+            record(Activity.FOOD, "Planned " + filled + " healthy meals for the week");
+        }
+        return filled;
+    }
+
+    public ShoppingList shoppingList(int people) throws InvalidInputException {
+        if (people < 1 || people > 8) {
+            throw new InvalidInputException("people", "Cook for 1 to 8 people.");
+        }
+        return ShoppingList.forWeek(mealPlan, people);
+    }
+
+    /** "I cooked this": a line in the activity feed (family can see it); returns meals cooked in the last 7 days. */
+    public int cooked(String recipeKey) throws CareEaseException {
+        Recipe r = findRecipe(recipeKey);
+        record(Activity.FOOD, "Cooked " + r.name(0));
+        return cookedThisWeek();
+    }
+
+    public int cookedThisWeek() {
+        return activities.countSince(Activity.FOOD, "Cooked ", LocalDateTime.now().minusDays(7));
+    }
 
     public RehabLog getRehabLog() {
         return rehabLog;
@@ -717,7 +807,8 @@ public class CareEaseSystem {
 
     /**
      * Starts counting an exercise. Rules: known exercise; 1-30 target reps; the target angle must stay inside the
-     * exercise's safe range and at least 25 degrees away from the rest position. Starting again replaces an
+     * exercise's safe range and far enough from the rest position
+     * (the exercise's minRange(), 25 degrees for most). Starting again replaces an
      * unfinished practice.
      */
     public RepCounter startRehab(String exerciseKey, int targetReps, double targetAngle, double aspect, boolean simulated)
@@ -733,7 +824,7 @@ public class CareEaseSystem {
             throw new InvalidInputException("targetAngle", "For " + ex.name(0) + " the target must be between "
                     + (int) ex.minTarget() + "° and " + (int) ex.maxTarget() + "°.");
         }
-        if (Math.abs(targetAngle - ex.defaultRest()) < MIN_RANGE_DEGREES) {
+        if (Math.abs(targetAngle - ex.defaultRest()) < ex.minRange()) {
             throw new InvalidInputException("targetAngle", "The target is too close to the resting position.");
         }
         if (!(aspect >= 0.3 && aspect <= 3)) {

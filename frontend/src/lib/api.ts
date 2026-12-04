@@ -36,7 +36,7 @@ export interface Medication {
   reminders: Reminder[]
 }
 
-export type ActivityType = 'MEDICATION' | 'PRESCRIPTION' | 'TRANSLATION' | 'REHAB' | 'WELLBEING' | 'ACCESSIBILITY' | 'ASSISTANT' | 'CARE' | 'REPORT'
+export type ActivityType = 'MEDICATION' | 'PRESCRIPTION' | 'TRANSLATION' | 'REHAB' | 'WELLBEING' | 'ACCESSIBILITY' | 'ASSISTANT' | 'CARE' | 'REPORT' | 'FOOD'
 
 export interface Activity { id: number; type: ActivityType; title: string; occurredAt: string }
 
@@ -217,6 +217,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Pop-up reminders: the server's public VAPID key, how many devices this account has, and how many a test reached. */
+export interface PushStatus { publicKey: string; devices: number; sent?: number }
+
 type FormValue = string | number | boolean | null | undefined
 
 /**
@@ -297,6 +300,19 @@ export const api = {
   prescription: (id: number, lang: Lang) => request<Prescription>(`/prescriptions/${id}?lang=${lang}`),
   prescriptions: () => request<PrescriptionSummary[]>('/prescriptions'),
 
+  kitchen: (lang: Lang, people: number) => request<Kitchen>(`/food/recipes?lang=${lang}&people=${people}`),
+  mealPlan: () => request<MealPlanView>('/food/plan'),
+  planMeal: (day: number, slot: MealSlotKey, recipe: string) => request<MealPlanView>('/food/plan', 'POST', { day, slot, recipe }),
+  removeMeal: (day: number, slot: MealSlotKey) => request<MealPlanView>(`/food/plan/${day}/${slot}`, 'DELETE'),
+  clearMealPlan: () => request<MealPlanView>('/food/plan', 'DELETE'),
+  autoPlanMeals: () => request<MealPlanView>('/food/plan/auto', 'POST', {}),
+  shoppingList: (lang: Lang, people: number) => request<ShoppingListView>(`/food/shopping?lang=${lang}&people=${people}`),
+  cooked: (recipe: string) => request<{ cookedThisWeek: number }>('/food/cooked', 'POST', { recipe }),
+  pushKey: () => request<PushStatus>('/push/key'),
+  pushSubscribe: (sub: { endpoint: string; p256dh: string; auth: string; zone: string }, lang: Lang) =>
+    request<PushStatus>(`/push/subscribe?lang=${lang}`, 'POST', sub),
+  pushUnsubscribe: (endpoint: string) => request<PushStatus>('/push/unsubscribe', 'POST', { endpoint }),
+  pushTest: (lang: Lang) => request<PushStatus>(`/push/test?lang=${lang}`, 'POST', {}),
   assistant: (text: string, lang: Lang) => request<AssistantReply>('/assistant', 'POST', { text, lang }),
   nextAppointment: () => request<Appointment | null>('/appointments'),
   upcomingAppointments: () => request<Appointment[]>('/appointments/upcoming'),
@@ -387,16 +403,41 @@ export const api = {
 }
 
 export interface Exercise {
-  key: string; name: string; howTo: string; joint: string
-  defaultRest: number; defaultTarget: number; minTarget: number; maxTarget: number; increases: boolean
+  key: string; name: string; howTo: string; benefit: string; position: 'SEATED' | 'STANDING' | 'EITHER'; view: 'FRONT' | 'SIDE'
+  joint: string; defaultRest: number; defaultTarget: number; minTarget: number; maxTarget: number; increases: boolean
 }
+// ---- Healthy Kitchen
+export type MealSlotKey = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK'
+export interface FoodTag { key: string; label: string; why: string; suits: boolean }
+export interface MealSlotInfo { key: MealSlotKey; name: string; time: string; tip: string }
+export interface RecipeIngredient { key: string; name: string; amount: string; unit: string; allergen: boolean }
+export interface Recipe {
+  key: string; emoji: string; slot: MealSlotKey; minutes: number; serves: number; name: string
+  tags: string[]; goodFor: string[]; allergyWarnings: string[]; ingredients: RecipeIngredient[]; steps: string[]
+  /** per serving, worked out in Java from food tables */
+  nutrition: {
+    kcal: number; protein: number; fat: number; carbs: number; carbPortions: number; fibre: number
+    sodiumMg: number; saltLevel: 'LOW' | 'MEDIUM' | 'HIGH'; saltPercentOfDay: number; potassiumMg: number
+  }
+  /** the Malaysian Healthy Plate (suku-suku separuh), for meals only */
+  plate?: { grain: number; protein: number; vegFruit: number; tip: 'BALANCED' | 'ADD_VEG' | 'LESS_RICE' | 'ADD_PROTEIN'; tipText: string }
+  /** notes for the person's own medicines (warfarin and greens, antibiotics and milk...) */
+  medicineNotes: string[]
+}
+export interface Kitchen { healthNotes: boolean; allergyNotes: boolean; medicines: number; tags: FoodTag[]; slots: MealSlotInfo[]; recipes: Recipe[] }
+export interface MealPlanView { filled: number; cookedThisWeek: number; days: (string | null)[][] }
+export interface ShoppingListView {
+  plannedMeals: number; people: number
+  sections: { key: string; name: string; items: { key: string; name: string; amount: string; unit: string; meals: number }[] }[]
+}
+
 export interface RepState {
   exercise: string; phase: 'REST' | 'MOVING' | 'TARGET'; reps: number; targetReps: number; fastReps: number
   partialReps: number; goalReached: boolean; angle: number | null; progress: number; best: number | null
   rest: number; target: number; feedbackCode: string; feedback: string; visibleShare: number
   formStatus: 'GOOD' | 'NEEDS_ADJUSTMENT' | 'NOT_VISIBLE'; formCode: string; formTip: string; goodFormPercent: number
   joints: JointSet | null
-  reference: { main: 'knee' | 'hip' | 'shoulder'; rest: { knee: number; hip: number; shoulder: number }; target: { knee: number; hip: number; shoulder: number } }
+  reference: { main: string; rest: { knee: number; hip: number; shoulder: number }; target: { knee: number; hip: number; shoulder: number } }
 }
 export interface JointSet {
   knee: number | null; hip: number | null; shoulder: number | null; leftKnee: number | null; rightKnee: number | null

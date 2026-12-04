@@ -67,9 +67,13 @@ public class WebServer {
     private CareEaseSystem system;
     private Account account;
 
-    public WebServer(AccountService accounts, String webRoot) {
+    /** Sends the pop-up reminders (null when they are switched off, e.g. in the tests). */
+    private final careease.push.ReminderScheduler reminders;
+
+    public WebServer(AccountService accounts, String webRoot, careease.push.ReminderScheduler reminders) {
         this.accounts = accounts;
         this.webRoot = new File(webRoot).getAbsoluteFile();
+        this.reminders = reminders;
     }
 
     /** Largest request body accepted: an 8 MB photo is about 11 MB once encoded as text. */
@@ -86,7 +90,17 @@ public class WebServer {
 
     // ------------------------------------------------------------------ API
 
+    /**
+     * Requests are handled one at a time; the pop-up reminder thread takes the same lock (the AccountService)
+     * before it reads anyone's medicines, so the plain arrays are never used by two threads at once.
+     */
     private void handleApi(HttpExchange ex) throws IOException {
+        synchronized (accounts) {
+            handleApiLocked(ex);
+        }
+    }
+
+    private void handleApiLocked(HttpExchange ex) throws IOException {
         try {
             byte[] raw = ex.getRequestBody().readNBytes(MAX_BODY + 1);
             if (raw.length > MAX_BODY) {
@@ -275,6 +289,10 @@ public class WebServer {
                 return consultations(seg, get, post, delete, p, lang);
             case "rehab":
                 return rehab(seg, post, p, lang);
+            case "food":
+                return food(seg, post, delete, p, lang);
+            case "push":
+                return push(seg, post, p, lang);
             case "garden":
                 return garden(seg, post, delete, p, lang);
             case "assistant":
@@ -523,6 +541,110 @@ public class WebServer {
             return j.toString();
         }
         throw new NotFoundException("Unknown rehab request");
+    }
+
+    /**
+     * /api/push... - pop-up reminders on this device. GET /push/key (the server's public key and how many devices
+     * are on), POST /push/subscribe (endpoint, p256dh, auth, zone), POST /push/unsubscribe (endpoint), POST /push/test.
+     */
+    private String push(String[] seg, boolean post, Params p, int lang) throws CareEaseException {
+        if (reminders == null) {
+            throw new NotFoundException("Pop-up reminders are not switched on for this server.");
+        }
+        String action = seg.length > 1 ? seg[1] : "";
+        careease.store.PushBook book = reminders.getBook();
+        int sent = -1;
+        if (action.equals("subscribe") && post) {
+            book.put(careease.push.PushSubscription.create(account.getId(), p.require("endpoint"), p.require("p256dh"),
+                    p.require("auth"), lang, p.get("zone", "")));
+            book.save();
+        } else if (action.equals("unsubscribe") && post) {
+            if (book.remove(p.require("endpoint"))) {
+                book.save();
+            }
+        } else if (action.equals("test") && post) {
+            sent = reminders.sendTest(account.getId(), lang);
+        } else if (!action.equals("key")) {
+            throw new NotFoundException("Unknown pop-up reminder request");
+        }
+        JsonBuilder j = new JsonBuilder().beginObject().field("publicKey", reminders.getKeys().publicText())
+                .field("devices", book.countFor(account.getId()));
+        if (sent >= 0) {
+            j.field("sent", sent);
+        }
+        return j.endObject().toString();
+    }
+
+    /**
+     * /api/food... - Healthy Kitchen. GET /food/recipes?people=2 (recipes, tags, meals), GET /food/plan,
+     * POST /food/plan (day, slot, recipe), DELETE /food/plan/{day}/{slot}, DELETE /food/plan (clear the week),
+     * POST /food/plan/auto (fill the empty meals), GET /food/shopping?people=2, POST /food/cooked (recipe).
+     */
+    private String food(String[] seg, boolean post, boolean delete, Params p, int lang) throws CareEaseException {
+        String action = seg.length > 1 ? seg[1] : "";
+        String conditions = system.healthConditions();
+        String allergies = system.allergyNotes();
+        if (action.equals("recipes")) {
+            int people = Math.max(1, Math.min(8, p.getInt("people", careease.food.Recipe.SERVES)));
+            JsonBuilder j = new JsonBuilder().beginObject()
+                    .field("healthNotes", conditions != null && !conditions.isBlank())
+                    .field("allergyNotes", allergies != null && !allergies.isBlank()).key("tags").beginArray();
+            for (int i = 0; i < careease.food.FoodTags.size(); i++) {
+                careease.food.FoodTags.get(i).toJson(j, lang, conditions);
+            }
+            j.endArray().key("slots").beginArray();
+            for (int i = 0; i < careease.food.MealSlots.size(); i++) {
+                careease.food.MealSlots.get(i).toJson(j, lang);
+            }
+            // the person's own medicines, so a dish can say how its food and their medicine get on
+            careease.store.MedicationBook meds = system.getMedications();
+            String[] medNames = new String[meds.size()];
+            for (int i = 0; i < meds.size(); i++) {
+                medNames[i] = meds.get(i).getName();
+            }
+            j.endArray().field("medicines", meds.size()).key("recipes").beginArray();
+            for (int i = 0; i < careease.food.RecipeBook.size(); i++) {
+                careease.food.RecipeBook.get(i).toJson(j, lang, conditions, allergies, people, medNames, meds.size());
+            }
+            return j.endArray().endObject().toString();
+        }
+        if (action.equals("cooked") && post) {
+            int week = system.cooked(p.require("recipe"));
+            return new JsonBuilder().beginObject().field("cookedThisWeek", week).endObject().toString();
+        }
+        if (action.equals("shopping")) {
+            int people = p.getInt("people", careease.food.Recipe.SERVES);
+            JsonBuilder j = new JsonBuilder();
+            system.shoppingList(people).toJson(j, lang, people);
+            return j.toString();
+        }
+        if (action.equals("plan")) {
+            if (post && seg.length == 3 && seg[2].equals("auto")) {
+                system.autoPlanMeals();
+            } else if (post) {
+                system.planMeal(p.getInt("day", -1), p.require("slot"), p.require("recipe"));
+            } else if (delete && seg.length == 4) {
+                system.removeMeal(parseId(seg[2]), seg[3]);
+            } else if (delete) {
+                system.clearMealPlan();
+            }
+            careease.store.MealPlan plan = system.getMealPlan();
+            JsonBuilder j = new JsonBuilder().beginObject().field("filled", plan.filledCount())
+                    .field("cookedThisWeek", system.cookedThisWeek()).key("days").beginArray();
+            for (int d = 0; d < careease.store.MealPlan.DAYS; d++) {
+                j.beginArray();
+                for (int s = 0; s < careease.food.MealSlots.size(); s++) {
+                    if (plan.get(d, s) == null) {
+                        j.nullValue();
+                    } else {
+                        j.value(plan.get(d, s));
+                    }
+                }
+                j.endArray();
+            }
+            return j.endArray().endObject().toString();
+        }
+        throw new NotFoundException("Unknown kitchen request");
     }
 
     /**
@@ -895,6 +1017,8 @@ public class WebServer {
         // Vite gives built files a content hash in their name, so they can be cached for a year
         if (path.startsWith("/assets/")) {
             ex.getResponseHeaders().set("Cache-Control", "public, max-age=31536000, immutable");
+        } else if (path.equals("/sw.js")) {
+            ex.getResponseHeaders().set("Cache-Control", "no-cache"); // phones pick up a new service worker at once
         }
         sendBytes(ex, 200, contentType(f.getName()), Files.readAllBytes(f.toPath()));
     }

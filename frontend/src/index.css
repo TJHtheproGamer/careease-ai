@@ -339,3 +339,7 @@ html.contrast .mg-btn { background: #14532d; box-shadow: none; }
 
 /* The app's own "reduce motion" setting stops CSS animations too (framer-motion follows MotionConfig) */
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation: none !important; transition-duration: 0.01ms !important; }
+
+/* swipe rows (chips, cards) scroll sideways without a visible scrollbar */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

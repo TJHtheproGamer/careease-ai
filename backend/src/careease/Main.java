@@ -39,6 +39,16 @@ public class Main {
                 home = args[++i];
             } else if (args[i].equals("--host") && i + 1 < args.length) {
                 host = args[++i];
+            } else if (args[i].equals("--vapid-keys")) {
+                // prints a fresh key pair for pop-up reminders, to set as VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY on the host
+                try {
+                    String[] pair = careease.push.VapidKeys.newPairText();
+                    System.out.println("VAPID_PUBLIC_KEY=" + pair[0]);
+                    System.out.println("VAPID_PRIVATE_KEY=" + pair[1]);
+                } catch (java.security.GeneralSecurityException e) {
+                    System.out.println("Could not make keys: " + e.getMessage());
+                }
+                return;
             } else if (args[i].equals("--demo")) {
                 demo = true;
             } else if (args[i].equals("--web") && i + 1 < args.length) {
@@ -57,8 +67,17 @@ public class Main {
             System.out.println("Could not load the accounts file: " + e.getMessage());
             return;
         }
+        careease.push.ReminderScheduler reminders = null;
         try {
-            new WebServer(accounts, web).start(host, port);
+            careease.store.PushBook pushBook = new careease.store.PushBook(accountsFolder);
+            pushBook.load();
+            reminders = new careease.push.ReminderScheduler(accounts, pushBook, careease.push.VapidKeys.load(accountsFolder), accounts);
+            reminders.start();
+        } catch (DataFileException e) {
+            System.out.println("Pop-up reminders are off: " + e.getMessage());
+        }
+        try {
+            new WebServer(accounts, web, reminders).start(host, port);
         } catch (IOException e) {
             System.out.println("Could not start on port " + port + " (is another program using it?): " + e.getMessage());
             return;

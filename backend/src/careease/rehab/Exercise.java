@@ -10,7 +10,8 @@ import careease.util.JsonBuilder;
  * Each one also checks the whole body against its own movement criteria ({@link #checkForm}) and describes
  * a target posture for the digital twin ({@link #referenceRest}, {@link #referenceTarget}).
  *
- * Inheritance hierarchy: Exercise <- SitToStand, ArmRaise, MarchingKneeLift, ChairSquat
+ * Inheritance hierarchy: Exercise <- SitToStand, ArmRaise, MarchingKneeLift, ChairSquat, SideArmRaise,
+ * SeatedKneeExtension, SeatedMarch, HamstringCurl, SideLegRaise, SideStretch
  */
 public abstract class Exercise {
     public abstract String key();
@@ -20,6 +21,15 @@ public abstract class Exercise {
 
     /** One-sentence how-to in the given language. */
     public abstract String howTo(int lang);
+
+    /** What it is good for, in a few words, in the given language. */
+    public abstract String benefit(int lang);
+
+    /** "SEATED", "STANDING" or "EITHER" - how the person does it. */
+    public abstract String position();
+
+    /** "FRONT" or "SIDE" - which way to face the camera. */
+    public abstract String view();
 
     /** The joint angle this exercise watches, or NaN if the needed body points are not visible. */
     public abstract double measure(Pose p);
@@ -36,10 +46,15 @@ public abstract class Exercise {
 
     public abstract double maxTarget();
 
+    /** How far (degrees) the target must be from the rest position. Small movements override this. */
+    public double minRange() {
+        return 25;
+    }
+
     /** Which joint is measured, for the screen, e.g. "knee". */
     public abstract String joint();
 
-    /** Index of the measured joint in the reference arrays: 0 knee, 1 hip, 2 shoulder. */
+    /** Index of the measured joint in the reference arrays: 0 knee, 1 hip, 2 shoulder (other joints override referenceTarget). */
     public int mainJoint() {
         String jn = joint();
         return jn.equals("knee") ? 0 : jn.equals("hip") ? 1 : 2;
@@ -92,7 +107,8 @@ public abstract class Exercise {
     }
 
     public void toJson(JsonBuilder j, int lang) {
-        j.beginObject().field("key", key()).field("name", name(lang)).field("howTo", howTo(lang)).field("joint", joint())
+        j.beginObject().field("key", key()).field("name", name(lang)).field("howTo", howTo(lang)).field("benefit", benefit(lang))
+                .field("position", position()).field("view", view()).field("joint", joint())
                 .field("defaultRest", defaultRest()).field("defaultTarget", defaultTarget())
                 .field("minTarget", minTarget()).field("maxTarget", maxTarget())
                 .field("increases", increasesTowardTarget()).endObject();

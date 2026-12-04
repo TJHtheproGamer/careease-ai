@@ -2,7 +2,8 @@ package careease.rehab;
 
 /** The exercises RehabVision knows, in a plain array. */
 public final class Exercises {
-    private static final Exercise[] ALL = {new SitToStand(), new ArmRaise(), new MarchingKneeLift(), new ChairSquat()};
+    private static final Exercise[] ALL = {new SitToStand(), new SeatedKneeExtension(), new SeatedMarch(), new ArmRaise(),
+            new SideArmRaise(), new SideStretch(), new MarchingKneeLift(), new HamstringCurl(), new SideLegRaise(), new ChairSquat()};
 
     private Exercises() {
     }

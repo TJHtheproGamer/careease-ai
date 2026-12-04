@@ -23,6 +23,21 @@ public class SitToStand extends Exercise {
     }
 
     @Override
+    public String benefit(int lang) {
+        return new String[] {"Stronger legs for getting up", "Kaki lebih kuat untuk bangun", "腿更有力，起身更容易", "எழுந்திருக்க வலுவான கால்கள்"}[lang];
+    }
+
+    @Override
+    public String position() {
+        return "SEATED";
+    }
+
+    @Override
+    public String view() {
+        return "SIDE";
+    }
+
+    @Override
     public double measure(Pose p) {
         return clearerSide(p, Pose.L_HIP, Pose.L_KNEE, Pose.L_ANKLE, Pose.R_HIP, Pose.R_KNEE, Pose.R_ANKLE);
     }

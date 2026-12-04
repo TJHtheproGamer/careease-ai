@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
-import { ArrowRight, Bell, FileText, Dumbbell, Flower2, Pill, ScanLine, Sprout, Stethoscope } from 'lucide-react'
+import { ArrowRight, Bell, ChefHat, FileText, Dumbbell, Flower2, Pill, ScanLine, Sprout, Stethoscope } from 'lucide-react'
 import { CARE_TEXT } from '../i18n/care'
 import { REPORT_TEXT } from '../i18n/report'
 import type { ReactNode } from 'react'
@@ -63,14 +63,23 @@ export function MediBridgeHub() {
   )
 }
 
+const KITCHEN_TILE = {
+  en: ['Healthy Kitchen', 'Easy recipes with less salt and sugar, a week plan and a shopping list.'],
+  ms: ['Dapur Sihat', 'Resipi mudah kurang garam dan gula, pelan seminggu dan senarai belian.'],
+  zh: ['健康厨房', '少盐少糖的简单食谱、一周菜单和购物清单。'],
+  ta: ['ஆரோக்கிய சமையலறை', 'குறைந்த உப்பு, சர்க்கரையுடன் எளிய சமையல், வாரத் திட்டம், வாங்கும் பட்டியல்.'],
+} as const
+
 export function MindMotionHub() {
-  const { t } = usePreferences()
+  const { t, prefs } = usePreferences()
+  const kitchen = KITCHEN_TILE[prefs.language]
   return (
     <>
       <HubHero icon={<Sprout className="size-7" />} title={t('modMindMotionTitle')} subtitle={t('modMindMotionDesc')} gradient="from-[#a9442a] via-[#c4522f] to-[#df7353]" />
       <TileGrid tiles={[
         { to: '/mind-motion/rehab', title: 'RehabVision', desc: t('rehabTileDesc'), icon: <Dumbbell className="size-6" />, tone: 'tone-sky' },
         { to: '/mind-motion/garden', title: 'MindGarden', desc: t('gardenTileDesc'), icon: <Flower2 className="size-6" />, tone: 'tone-rose' },
+        { to: '/mind-motion/kitchen', title: kitchen[0], desc: kitchen[1], icon: <ChefHat className="size-6" />, tone: 'tone-amber' },
       ]} />
     </>
   )

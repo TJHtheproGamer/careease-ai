@@ -1,6 +1,7 @@
 package careease;
 
 import careease.assistant.AssistantReply;
+import java.nio.charset.StandardCharsets;
 import careease.care.Clinic;
 import careease.model.Appointment;
 import careease.core.CareEaseSystem;
@@ -46,6 +47,8 @@ public class SelfTest {
         systemTests();
         translateTests();
         rehabAndGardenTests();
+        kitchenTests();
+        pushTests();
         careTests();
         emergencyAndTwinTests();
         reportTests();
@@ -537,7 +540,10 @@ public class SelfTest {
         }
         TermLookup terms = s.explainTerms("Your HbA1c and 血压 are fine, no overdose", Lang.MS);
         check("terms: finds HbA1c and Chinese alias, not 'dose' inside 'overdose'", terms.getCount() == 2);
-        check("terms: the glossary has 40 words", careease.translate.Glossary.size() == 40);
+        check("terms: the glossary has 52 words", careease.translate.Glossary.size() == 52);
+        TermLookup added = s.explainTerms("Doktor kata ada denggi, dan 低血糖 sekali", Lang.MS);
+        check("terms: finds the newer words too (dengue in Malay, low blood sugar in Chinese), not 'uti' inside 'routine'",
+                added.getCount() >= 2 && s.explainTerms("my daily routine", Lang.EN).getCount() == 0);
         TermLookup newer = s.explainTerms("Ayah kena angin ahmar dan 骨折", Lang.EN);
         check("terms: finds new words in Malay and Chinese (stroke, fracture)", newer.getCount() == 2);
         s.undoLast(c.getId());
@@ -561,6 +567,290 @@ public class SelfTest {
         // order: shoulders, elbows, hips, knees, ankles (left then right)
         return shoulder + ";" + shoulder + ";" + elbow + ";" + elbow + ";" + hip + ";" + hip + ";" + knee + ";" + knee
                 + ";" + ankle + ";" + ankle;
+    }
+
+    /** A body facing the camera: the left leg moved out to the side by legOut degrees, the body leaning sideways by lean degrees. */
+    private static String frontPose(double legOut, double lean) {
+        double l = Math.toRadians(lean), o = Math.toRadians(legOut);
+        double sx = 0.5 + 0.3 * Math.sin(l), sy = 0.5 - 0.3 * Math.cos(l);
+        String ls = (sx - 0.08) + "," + sy + ",0.9", rs = (sx + 0.08) + "," + sy + ",0.9";
+        String le = (sx - 0.09) + "," + (sy + 0.15) + ",0.9", re = (sx + 0.09) + "," + (sy + 0.15) + ",0.9";
+        String lh = "0.45,0.5,0.9", rh = "0.55,0.5,0.9";
+        double kx = 0.45 - 0.2 * Math.sin(o), ky = 0.5 + 0.2 * Math.cos(o);
+        String lk = kx + "," + ky + ",0.9", rk = "0.55,0.7,0.9";
+        String la = (kx - 0.2 * Math.sin(o)) + "," + (ky + 0.2 * Math.cos(o)) + ",0.9", ra = "0.55,0.9,0.9";
+        return ls + ";" + rs + ";" + le + ";" + re + ";" + lh + ";" + rh + ";" + lk + ";" + rk + ";" + la + ";" + ra;
+    }
+
+    /** The browser's side of RFC 8291, written out separately, to check that a phone can read what Java encrypts. */
+    private static byte[] browserDecrypt(byte[] body, java.security.interfaces.ECPrivateKey uaPrivate, byte[] uaPublic, byte[] auth)
+            throws Exception {
+        byte[] salt = java.util.Arrays.copyOfRange(body, 0, 16);
+        byte[] asPublic = java.util.Arrays.copyOfRange(body, 21, 86);
+        javax.crypto.KeyAgreement ka = javax.crypto.KeyAgreement.getInstance("ECDH");
+        ka.init(uaPrivate);
+        ka.doPhase(careease.push.WebPushCrypto.publicFromRaw(asPublic), true);
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(auth, "HmacSHA256"));
+        byte[] prkKey = mac.doFinal(ka.generateSecret());
+        mac.init(new javax.crypto.spec.SecretKeySpec(prkKey, "HmacSHA256"));
+        mac.update("WebPush: info\0".getBytes(StandardCharsets.US_ASCII));
+        mac.update(uaPublic);
+        mac.update(asPublic);
+        byte[] ikm = mac.doFinal(new byte[] {1});
+        mac.init(new javax.crypto.spec.SecretKeySpec(salt, "HmacSHA256"));
+        byte[] prk = mac.doFinal(ikm);
+        mac.init(new javax.crypto.spec.SecretKeySpec(prk, "HmacSHA256"));
+        byte[] cek = java.util.Arrays.copyOf(mac.doFinal("Content-Encoding: aes128gcm\0\1".getBytes(StandardCharsets.US_ASCII)), 16);
+        byte[] nonce = java.util.Arrays.copyOf(mac.doFinal("Content-Encoding: nonce\0\1".getBytes(StandardCharsets.US_ASCII)), 12);
+        javax.crypto.Cipher gcm = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        gcm.init(javax.crypto.Cipher.DECRYPT_MODE, new javax.crypto.spec.SecretKeySpec(cek, "AES"), new javax.crypto.spec.GCMParameterSpec(128, nonce));
+        byte[] plain = gcm.doFinal(java.util.Arrays.copyOfRange(body, 86, body.length));
+        return java.util.Arrays.copyOf(plain, plain.length - 1); // drop the 0x02 end-of-record mark
+    }
+
+    private static void pushTests() throws Exception {
+        // base64url, written by hand (only java.util.regex is used from java.util in the app itself)
+        check("push: base64url encodes and decodes", "aGVsbG8".equals(careease.push.Base64Url.encode("hello".getBytes(StandardCharsets.UTF_8)))
+                && "hello?>".equals(new String(careease.push.Base64Url.decode("aGVsbG8_Pg"), StandardCharsets.UTF_8))
+                && "hello?>".equals(new String(careease.push.Base64Url.decode("aGVsbG8/Pg=="), StandardCharsets.UTF_8)));
+
+        // RFC 8291 section 5: the standard's own worked example, byte for byte
+        java.security.interfaces.ECPrivateKey asPriv = careease.push.WebPushCrypto.privateFromRaw(careease.push.Base64Url.decode("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"));
+        java.security.interfaces.ECPublicKey asPub = careease.push.WebPushCrypto.publicFromRaw(careease.push.Base64Url.decode(
+                "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"));
+        byte[] uaPub = careease.push.Base64Url.decode("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4");
+        byte[] auth = careease.push.Base64Url.decode("BTBZMqHH6r4Tts7J_aSIgg");
+        byte[] rfcBody = careease.push.WebPushCrypto.encrypt("When I grow up, I want to be a watermelon".getBytes(StandardCharsets.UTF_8),
+                uaPub, auth, new java.security.KeyPair(asPub, asPriv), careease.push.Base64Url.decode("DGv6ra1nlYgDCS1FRnbzlw"));
+        check("push: encryption matches the RFC 8291 worked example exactly", ("DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_"
+                + "yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN").equals(careease.push.Base64Url.encode(rfcBody)));
+        java.security.interfaces.ECPrivateKey uaPriv = careease.push.WebPushCrypto.privateFromRaw(careease.push.Base64Url.decode("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"));
+        check("push: the phone's side can read it back", "When I grow up, I want to be a watermelon".equals(
+                new String(browserDecrypt(rfcBody, uaPriv, uaPub, auth), StandardCharsets.UTF_8)));
+        java.security.KeyPair phone = careease.push.WebPushCrypto.newKeyPair();
+        byte[] phonePub = careease.push.WebPushCrypto.rawPublic((java.security.interfaces.ECPublicKey) phone.getPublic());
+        byte[] fresh = careease.push.WebPushCrypto.encrypt("Time for Metformin 美福明".getBytes(StandardCharsets.UTF_8), phonePub, auth);
+        check("push: a fresh message with new keys and salt also decrypts (unicode kept)", "Time for Metformin 美福明".equals(new String(
+                browserDecrypt(fresh, (java.security.interfaces.ECPrivateKey) phone.getPrivate(), phonePub, auth), StandardCharsets.UTF_8)));
+
+        String jwt = careease.push.WebPushCrypto.vapidToken("https://fcm.googleapis.com", "https://careease.example", 2000000000L, asPriv);
+        check("push: VAPID token is an ES256 JWT that verifies with the public key",
+                jwt.split("\\.").length == 3 && careease.push.WebPushCrypto.verifyVapid(jwt, asPub)
+                        && new String(careease.push.Base64Url.decode(jwt.split("\\.")[1]), StandardCharsets.UTF_8).contains("\"aud\":\"https://fcm.googleapis.com\""));
+        check("push: a token signed by another key does not verify", !careease.push.WebPushCrypto.verifyVapid(jwt,
+                (java.security.interfaces.ECPublicKey) careease.push.WebPushCrypto.newKeyPair().getPublic()));
+
+        // what browsers send is checked
+        String p256 = careease.push.Base64Url.encode(phonePub), authText = careease.push.Base64Url.encode(auth);
+        expectInvalid("push: a non-https push address is refused",
+                () -> careease.push.PushSubscription.create(1, "http://push.example/abc", p256, authText, 0, "Asia/Kuala_Lumpur"));
+        expectInvalid("push: a broken key is refused",
+                () -> careease.push.PushSubscription.create(1, "https://push.example/abc", "abc", authText, 0, "Asia/Kuala_Lumpur"));
+        check("push: an unknown time zone falls back to Malaysia", careease.push.PushSubscription.create(1, "https://push.example/a", p256,
+                authText, 0, "Mars/Olympus").zone().getId().equals("Asia/Kuala_Lumpur"));
+
+        // the scheduler: which pop-ups are due, in the phone's own time zone
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-push-" + System.nanoTime());
+        dir.mkdirs();
+        careease.account.AccountService svc = new careease.account.AccountService(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        svc.load();
+        careease.account.Account mdm = svc.signUp("pushtest", "long enough password");
+        CareEaseSystem ms = svc.systemFor(mdm);
+        careease.model.Medication met = ms.addMedication("Metformin", "500 mg", "", new String[] {"08:00"}, null, 1, "MANUAL");
+        careease.store.PushBook book = new careease.store.PushBook(dir.getPath());
+        book.put(careease.push.PushSubscription.create(mdm.getId(), "https://push.example/kl", p256, authText, Lang.EN, "Asia/Kuala_Lumpur"));
+        book.put(careease.push.PushSubscription.create(mdm.getId(), "https://push.example/kl", p256, authText, Lang.MS, "Asia/Kuala_Lumpur"));
+        check("push: the same browser subscribing again replaces itself", book.size() == 1 && book.countFor(mdm.getId()) == 1);
+        careease.push.ReminderScheduler sch = new careease.push.ReminderScheduler(svc, book,
+                new careease.push.VapidKeys(asPub, asPriv, "https://careease.example"), svc);
+        java.time.ZoneId kl = java.time.ZoneId.of("Asia/Kuala_Lumpur");
+        java.time.Instant eight = java.time.LocalDate.now(kl).atTime(8, 0).atZone(kl).toInstant();
+        careease.push.PushSubscription[] to = new careease.push.PushSubscription[10];
+        careease.push.PushMessage[] what = new careease.push.PushMessage[10];
+        int due = sch.collectDue(eight.minusSeconds(60), eight.plusSeconds(1), to, what);
+        check("push: the 8:00 medicine pops up at 8:00 Malaysia time, in Malay", due == 1 && what[0].getTitle().contains("Metformin")
+                && what[0].getUrl().equals("/dashboard"));
+        check("push: nothing pops up in a minute with no medicine", sch.collectDue(eight.plusSeconds(60), eight.plusSeconds(120), to, what) == 0);
+        careease.store.PushBook utcBook = new careease.store.PushBook(dir.getPath());
+        utcBook.put(careease.push.PushSubscription.create(mdm.getId(), "https://push.example/ldn", p256, authText, Lang.EN, "Europe/London"));
+        careease.push.ReminderScheduler utcSch = new careease.push.ReminderScheduler(svc, utcBook,
+                new careease.push.VapidKeys(asPub, asPriv, "https://careease.example"), svc);
+        check("push: a phone in another time zone gets it at 8:00 there, not 8:00 in Malaysia",
+                utcSch.collectDue(eight.minusSeconds(60), eight.plusSeconds(1), to, what) == 0);
+        ms.markTaken(met.getReminder(0).getId(), true);
+        check("push: a medicine already ticked as taken does not pop up",
+                sch.collectDue(eight.minusSeconds(60), eight.plusSeconds(1), to, what) == 0);
+        careease.calendar.DoctorVisit visit = new careease.calendar.DoctorVisit("v1", "Doctor visit", "Klinik Kepong", "",
+                java.time.LocalDateTime.of(2026, 12, 5, 10, 0), null, Lang.EN);
+        careease.push.PushMessage hourBefore = careease.push.ReminderScheduler.message(visit, 60, Lang.EN);
+        careease.push.PushMessage dayBefore = careease.push.ReminderScheduler.message(visit, 24 * 60, Lang.MS);
+        check("push: visit pop-ups say when, and open the appointments page", hourBefore.getBody().startsWith("In 1 hour, at 10:00")
+                && dayBefore.getBody().startsWith("Esok pada 10:00") && hourBefore.getUrl().equals("/medibridge/appointments"));
+        book.save();
+        careease.store.PushBook reloaded = new careease.store.PushBook(dir.getPath());
+        reloaded.load();
+        check("push: devices reloaded from push_subscriptions.txt", reloaded.size() == 1 && reloaded.get(0).getLang() == Lang.MS
+                && reloaded.get(0).zone().getId().equals("Asia/Kuala_Lumpur"));
+        check("push: a device can be removed", reloaded.remove("https://push.example/kl") && reloaded.size() == 0);
+    }
+
+    private static void kitchenHealthTests() {
+        // nutrition per serving, added up from the food tables in Pantry
+        careease.food.Nutrition oats = careease.food.Nutrition.perServing(careease.food.RecipeBook.byKey("OAT_BANANA"));
+        check("kitchen health: oat porridge is about 290 kcal and 3.5 carb portions a serving",
+                Math.abs(oats.kcal() - 289) <= 5 && oats.carbPortions() == 3.5 && "LOW".equals(oats.saltLevel()));
+        boolean lowSaltTrue = true;
+        for (int i = 0; i < careease.food.RecipeBook.size(); i++) {
+            careease.food.Recipe r = careease.food.RecipeBook.get(i);
+            careease.food.Nutrition n = careease.food.Nutrition.perServing(r);
+            lowSaltTrue &= !r.hasTag("LOW_SALT") || n.sodiumMg() <= careease.food.Nutrition.LOW_SODIUM_MG;
+        }
+        check("kitchen health: every dish labelled 'low salt' really has 400 mg sodium or less a serving", lowSaltTrue);
+        careease.food.Nutrition lemak = careease.food.Nutrition.perServing(careease.food.RecipeBook.byKey("NASI_LEMAK"));
+        check("kitchen health: nasi lemak (ikan bilis) is saltier than steamed sweet potato, and shown as a share of the day",
+                lemak.sodiumMg() > careease.food.Nutrition.perServing(careease.food.RecipeBook.byKey("STEAMED_SWEET_POTATO")).sodiumMg()
+                        && lemak.saltPercentOfDay() == (int) Math.round(lemak.sodiumMg() / 20));
+
+        // the Malaysian Healthy Plate (suku-suku separuh)
+        careease.food.HealthyPlate congee = careease.food.HealthyPlate.of(careease.food.RecipeBook.byKey("FISH_CONGEE"));
+        careease.food.HealthyPlate asam = careease.food.HealthyPlate.of(careease.food.RecipeBook.byKey("ASAM_PEDAS"));
+        careease.food.HealthyPlate toast = careease.food.HealthyPlate.of(careease.food.RecipeBook.byKey("ROTI_BAKAR"));
+        check("kitchen health: fish porridge is told to add vegetables; asam pedas with okra is balanced",
+                "ADD_VEG".equals(congee.tip()) && "BALANCED".equals(asam.tip()) && congee.tipText(Lang.MS).contains("sayur"));
+        check("kitchen health: plate parts always add up to 100%", toast.grainPercent() + toast.proteinPercent() + toast.vegFruitPercent() == 100
+                && toast.vegFruitPercent() >= 0);
+
+        // medicine and food notes, only for the person's own medicines
+        careease.food.Recipe kangkung = careease.food.RecipeBook.byKey("KANGKUNG");
+        careease.food.Nutrition kn = careease.food.Nutrition.perServing(kangkung);
+        String[] notes = new String[8];
+        check("kitchen health: no medicines, no notes", careease.food.MedicineFoodNotes.forRecipe(kangkung, kn, new String[0], 0, Lang.EN, notes) == 0);
+        int n = careease.food.MedicineFoodNotes.forRecipe(kangkung, kn, new String[] {"Warfarin 3 mg"}, 1, Lang.EN, notes);
+        check("kitchen health: warfarin + kangkung says keep greens steady, never 'stop'", n == 1 && notes[0].contains("vitamin K")
+                && notes[0].contains("kangkung") && notes[0].contains("same each week") && !notes[0].toLowerCase().contains("stop"));
+        check("kitchen health: warfarin has nothing to say about barley water", careease.food.MedicineFoodNotes.forRecipe(
+                careease.food.RecipeBook.byKey("BARLEY"), careease.food.Nutrition.perServing(careease.food.RecipeBook.byKey("BARLEY")),
+                new String[] {"Warfarin"}, 1, Lang.EN, notes) == 0);
+        careease.food.Recipe oat = careease.food.RecipeBook.byKey("OAT_BANANA");
+        n = careease.food.MedicineFoodNotes.forRecipe(oat, oats, new String[] {"Amlodipine 5mg", "Ciprofloxacin 500 mg"}, 2, Lang.MS, notes);
+        check("kitchen health: ciprofloxacin + milk porridge says take it 2 hours apart (in Malay); amlodipine adds nothing",
+                n == 1 && notes[0].contains("Ciprofloxacin 500 mg") && notes[0].contains("2 jam"));
+        n = careease.food.MedicineFoodNotes.forRecipe(kangkung, kn, new String[] {"Perindopril 4mg"}, 1, Lang.EN, notes);
+        check("kitchen health: perindopril + a potassium-rich dish suggests asking the doctor, naming kangkung not rice",
+                n == 1 && notes[0].contains("potassium") && notes[0].contains("kangkung") && !notes[0].contains("rice") && notes[0].contains("doctor"));
+        check("kitchen health: gliclazide gives the carb portions for a meal but not for a snack",
+                careease.food.MedicineFoodNotes.forRecipe(kangkung, kn, new String[] {"Gliclazide MR 30mg"}, 1, Lang.EN, notes) == 1
+                        && notes[0].contains("4.5 carb portions")
+                        && careease.food.MedicineFoodNotes.forRecipe(careease.food.RecipeBook.byKey("ROJAK_BUAH"),
+                        careease.food.Nutrition.perServing(careease.food.RecipeBook.byKey("ROJAK_BUAH")), new String[] {"Gliclazide"}, 1, Lang.EN, notes) == 0);
+        check("kitchen health: 'kacang tanah' allergy flags the nasi lemak and rojak, 'udang' flags the belacan",
+                !careease.food.RecipeBook.byKey("NASI_LEMAK").safeFor("alahan kacang tanah") && !careease.food.RecipeBook.byKey("ROJAK_BUAH").safeFor("peanut")
+                        && !kangkung.safeFor("udang") && careease.food.RecipeBook.byKey("RASAM").safeFor("peanut, prawn"));
+        careease.util.JsonBuilder j = new careease.util.JsonBuilder();
+        kangkung.toJson(j, Lang.EN, "", "", 2, new String[] {"Warfarin"}, 1);
+        String json = j.toString();
+        check("kitchen health: recipe JSON carries nutrition, plate and medicine notes", json.contains("\"nutrition\"")
+                && json.contains("\"carbPortions\"") && json.contains("\"plate\"") && json.contains("\"medicineNotes\":[\"You take Warfarin"));
+    }
+
+    private static void kitchenTests() throws Exception {
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-kitchen-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        s.load();
+
+        // the recipes: complete in 4 languages, every meal of the day covered
+        boolean complete = careease.food.RecipeBook.size() == 30;
+        int[] perSlot = new int[careease.food.MealSlots.size()];
+        for (int i = 0; i < careease.food.RecipeBook.size(); i++) {
+            careease.food.Recipe r = careease.food.RecipeBook.get(i);
+            perSlot[careease.food.MealSlots.indexOf(r.getSlot())]++;
+            for (int lang = 0; lang < 4; lang++) {
+                complete &= !r.name(lang).isBlank() && r.steps(lang).length == r.steps(0).length;
+                for (int k = 0; k < r.ingredientCount(); k++) {
+                    complete &= !r.ingredient(k).name(lang).isBlank();
+                }
+            }
+        }
+        check("kitchen: 30 recipes, names, steps and ingredients in 4 languages",
+                complete && perSlot[0] == 7 && perSlot[1] == 8 && perSlot[2] == 9 && perSlot[3] == 6);
+        kitchenHealthTests();
+        check("kitchen: amounts read naturally (1/2, 1 1/2, 150 g)", "1/2".equals(careease.food.Unit.amount(0.5, "PCS"))
+                && "1 1/2".equals(careease.food.Unit.amount(1.5, "TBSP")) && "150".equals(careease.food.Unit.amount(151, "G")));
+
+        // tags that suit the person's own health notes, in any language
+        check("kitchen: low salt suits 'darah tinggi', low sugar suits '糖尿病'",
+                new careease.food.LowSalt().suits("darah tinggi") && new careease.food.LowSugar().suits("糖尿病")
+                        && !new careease.food.LowSugar().suits("arthritis") && !new careease.food.LowSalt().suits(""));
+        careease.food.Recipe fish = careease.food.RecipeBook.byKey("STEAMED_FISH");
+        check("kitchen: steamed fish suits high blood pressure and diabetes", fish.suitScore("Type 2 diabetes, high blood pressure") >= 3);
+
+        // allergies: written by the person in any language
+        String[] found = new String[8];
+        check("kitchen: 'allergic to fish' flags the steamed fish", fish.allergyMatches("allergic to fish", found) == 1 && "FISH".equals(found[0]));
+        check("kitchen: 'alahan telur' (Malay) flags the steamed egg",
+                !careease.food.RecipeBook.byKey("STEAMED_EGG").safeFor("alahan telur") && fish.safeFor("alahan telur"));
+
+        s.getEmergencyCard().update(Lang.EN, 0, "high blood pressure", "fish, eggs", "", "", true);
+        int filled = s.autoPlanMeals();
+        boolean safe = true, varied = true;
+        careease.store.MealPlan plan = s.getMealPlan();
+        for (int d = 0; d < careease.store.MealPlan.DAYS; d++) {
+            for (int m = 0; m < careease.food.MealSlots.size(); m++) {
+                careease.food.Recipe r = careease.food.RecipeBook.byKey(plan.get(d, m));
+                safe &= r != null && r.safeFor("fish, eggs");
+                int options = 0; // safe recipes for this meal: with only one, it has to repeat
+                for (int i = 0; i < careease.food.RecipeBook.size(); i++) {
+                    careease.food.Recipe c = careease.food.RecipeBook.get(i);
+                    if (c.getSlot().equals(careease.food.MealSlots.get(m).key()) && c.safeFor("fish, eggs")) {
+                        options++;
+                    }
+                }
+                varied &= d == 0 || options < 2 || !plan.get(d, m).equals(plan.get(d - 1, m));
+            }
+        }
+        check("kitchen: auto plan fills all 28 meals", filled == 28 && plan.filledCount() == 28);
+        check("kitchen: auto plan never uses fish or egg for someone allergic to them", safe);
+        check("kitchen: auto plan does not repeat a dish two days in a row when there is a choice", varied);
+        check("kitchen: auto plan leaves planned meals alone", s.autoPlanMeals() == 0);
+
+        s.clearMealPlan();
+        s.planMeal(0, "LUNCH", "STEAMED_FISH");
+        s.planMeal(1, "LUNCH", "STEAMED_FISH");
+        careease.food.ShoppingList two = s.shoppingList(2);
+        careease.food.ShoppingList four = s.shoppingList(4);
+        int fishRow = -1;
+        for (int i = 0; i < two.size(); i++) {
+            if (two.item(i).getKey().equals("FISH")) {
+                fishRow = i;
+            }
+        }
+        check("kitchen: shopping list adds the same fish across 2 meals (600 g for 2 people)",
+                fishRow >= 0 && Math.abs(two.amount(fishRow) - 600) < 0.01 && two.getPlannedMeals() == 2);
+        check("kitchen: shopping list doubles for 4 people", Math.abs(four.amount(fishRow) - 1200) < 0.01);
+        check("kitchen: shopping list sorted by section (vegetables first, cupboard last), then name",
+                two.size() == 4 && "GINGER".equals(two.item(0).getKey()) && "SPRING_ONION".equals(two.item(1).getKey())
+                        && "SOY_SAUCE".equals(two.item(3).getKey()));
+        expectInvalid("kitchen: day 7 is not a day", () -> s.planMeal(7, "LUNCH", "DHAL"));
+        expectInvalid("kitchen: unknown meal rejected", () -> s.planMeal(0, "SUPPER", "DHAL"));
+        expectInvalid("kitchen: cooking for 0 people rejected", () -> s.shoppingList(0));
+        try {
+            s.planMeal(0, "LUNCH", "PIZZA");
+            check("kitchen: unknown recipe throws NotFoundException", false);
+        } catch (NotFoundException e) {
+            check("kitchen: unknown recipe throws NotFoundException", true);
+        }
+        check("kitchen: 'I cooked this' is counted and shown in the activity feed", s.cooked("DHAL") == 1
+                && s.getActivities().newest(0).getTitle().equals("Cooked Lentil dhal with spinach"));
+
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt");
+        again.load();
+        check("voice: 'what should I cook today' opens the Healthy Kitchen",
+                "/mind-motion/kitchen".equals(s.ask("what should I cook today", Lang.EN).getNavigate())
+                        && "/mind-motion/kitchen".equals(s.ask("buka resipi", Lang.EN).getNavigate()));
+        check("kitchen: meal plan reloaded from meal_plan.txt", again.getMealPlan().filledCount() == 2
+                && "STEAMED_FISH".equals(again.getMealPlan().get(1, 1)));
     }
 
     private static void rehabAndGardenTests() throws Exception {
@@ -594,6 +884,37 @@ public class SelfTest {
         expectInvalid("rehab: 0 target reps rejected", () -> s.startRehab("ARM_RAISE", 0, 140, 1, false));
         check("rehab: knee lift counts toward a smaller angle", new MarchingKneeLift().atTarget(110, 125)
                 && !new MarchingKneeLift().atTarget(150, 125));
+
+        // ---- the 10 exercises: every one is complete in 4 languages with a safe default target
+        boolean complete = careease.rehab.Exercises.size() == 10;
+        for (int i = 0; i < careease.rehab.Exercises.size(); i++) {
+            careease.rehab.Exercise e = careease.rehab.Exercises.get(i);
+            for (int lang = 0; lang < 4; lang++) {
+                complete &= !e.name(lang).isBlank() && !e.howTo(lang).isBlank() && !e.benefit(lang).isBlank();
+            }
+            complete &= e.defaultTarget() >= e.minTarget() && e.defaultTarget() <= e.maxTarget()
+                    && careease.rehab.Exercises.byKey(e.key()) == e && e.position().matches("SEATED|STANDING|EITHER")
+                    && e.view().matches("FRONT|SIDE");
+        }
+        check("rehab: 10 exercises, each with name, how-to and benefit in 4 languages and a safe target", complete);
+        Pose legOut = Pose.parse(frontPose(20, 0), 1);
+        check("rehab: side leg raise measures the leg moving out (90 + 20 degrees)",
+                Math.abs(new careease.rehab.SideLegRaise().measure(legOut) - 110) < 0.5);
+        check("rehab: side stretch measures the sideways lean",
+                Math.abs(new careease.rehab.SideStretch().measure(Pose.parse(frontPose(0, 15), 1)) - 15) < 0.5);
+        check("rehab: seated leg straighten flags standing up", new careease.rehab.SeatedKneeExtension()
+                .checkForm(new careease.rehab.JointAngles(Pose.parse(kneePose(160, 0.9), 1))) == careease.rehab.FormCheck.STAY_SEATED);
+        check("rehab: side leg raise flags tipping the body over", new careease.rehab.SideLegRaise()
+                .checkForm(new careease.rehab.JointAngles(Pose.parse(frontPose(20, 25), 1))) == careease.rehab.FormCheck.STAND_TALL);
+        RepCounter side = s.startRehab("SIDE_LEG_RAISE", 1, 112, 1, true);
+        s.rehabFrame(frontPose(0, 0), 0);
+        s.rehabFrame(frontPose(10, 0), 600);
+        s.rehabFrame(frontPose(25, 0), 1300);
+        s.rehabFrame(frontPose(0, 0), 2400);
+        check("rehab: one side leg raise counted", side.getReps() == 1 && side.getFastReps() == 0);
+        s.finishRehab();
+        check("rehab: standing knee bend counts toward a smaller knee angle",
+                new careease.rehab.HamstringCurl().atTarget(105, 110) && !new careease.rehab.HamstringCurl().atTarget(150, 110));
 
         // ---- MindGarden: starter garden, rewards, Rainy Thoughts, plants, memories
         GardenPlot plot = s.getPlot();
@@ -685,7 +1006,7 @@ public class SelfTest {
         // the fresh demo profile seeds 2 practices, 3 garden entries and 1 visit before these tests
         check("demo data: seeded visit has 8 checked sentences",
                 again2.getConsultations().size() == 1 && again2.getConsultations().newest(0).size() == 8);
-        check("rehab: practice reloaded from rehab_sessions.txt", again2.getRehabLog().size() == 3);
+        check("rehab: practices reloaded from rehab_sessions.txt (2 demo + sit-to-stand + side leg raise)", again2.getRehabLog().size() == 4);
         check("garden: entries reloaded from mindgarden.txt (polymorphic factory)", again2.getJournal().size() == s.getJournal().size()
                 && again2.getJournal().countOf("THOUGHT") == 3 && again2.getJournal().countOf("CHALLENGE") == 1);
         check("garden: garden.txt reloads seeds, drops, tokens, plants and decorations",

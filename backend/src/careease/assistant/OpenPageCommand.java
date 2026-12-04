@@ -17,19 +17,20 @@ public class OpenPageCommand extends VoiceCommand {
             "exercise|rehab|physio|senaman|运动|康复|உடற்பயிற்சி",
             "garden|breath|relax|calm|taman|tenang|花园|呼吸|放松|தோட்ட|சுவாச",
             "setting|accessib|dark mode|tetapan|设置|无障碍|அமைப்பு",
+            "kitchen|cook|recipe|meal plan|shopping list|grocer|dapur|masak|resipi|senarai belian|厨房|做饭|煮饭|食谱|菜单|买菜|购物清单|சமையல்|சமைக்க",
             "home|dashboard|to-?do|utama|主页|首页|முகப்பு"};
     private static final String[] PATHS = {"/medibridge", "/mind-motion", "/medibridge/scan", "/medibridge/report", "/terms",
-            "/medibridge/family", "/profile", "/mind-motion/rehab", "/mind-motion/garden", "/accessibility", "/dashboard"};
-    private static final int HOME = 10;
+            "/medibridge/family", "/profile", "/mind-motion/rehab", "/mind-motion/garden", "/accessibility", "/mind-motion/kitchen", "/dashboard"};
+    private static final int HOME = 11;
     private static final String[][] NAMES = {
             {"MediBridge", "Mind & Motion", "the prescription scanner", "the report explainer", "the term simplifier",
-                    "your family and caregivers", "your health profile", "RehabVision exercises", "MindGarden", "accessibility settings", "your home screen"},
+                    "your family and caregivers", "your health profile", "RehabVision exercises", "MindGarden", "accessibility settings", "the Healthy Kitchen", "your home screen"},
             {"MediBridge", "Mind & Motion", "pengimbas preskripsi", "penerang laporan", "penerang istilah",
-                    "keluarga dan penjaga anda", "profil kesihatan anda", "senaman RehabVision", "MindGarden", "tetapan kebolehcapaian", "skrin utama"},
+                    "keluarga dan penjaga anda", "profil kesihatan anda", "senaman RehabVision", "MindGarden", "tetapan kebolehcapaian", "Dapur Sihat", "skrin utama"},
             {"MediBridge", "Mind & Motion", "处方扫描", "报告解释", "术语解释",
-                    "您的家人和照顾者", "您的健康资料", "RehabVision 运动", "MindGarden", "无障碍设置", "主页"},
+                    "您的家人和照顾者", "您的健康资料", "RehabVision 运动", "MindGarden", "无障碍设置", "健康厨房", "主页"},
             {"MediBridge", "Mind & Motion", "மருந்துச்சீட்டு ஸ்கேனர்", "அறிக்கை விளக்கி", "சொல் விளக்கி",
-                    "உங்கள் குடும்பம் மற்றும் பராமரிப்பாளர்கள்", "உங்கள் சுகாதார சுயவிவரம்", "RehabVision பயிற்சிகள்", "MindGarden", "அணுகல் அமைப்புகள்", "முகப்புத் திரை"}};
+                    "உங்கள் குடும்பம் மற்றும் பராமரிப்பாளர்கள்", "உங்கள் சுகாதார சுயவிவரம்", "RehabVision பயிற்சிகள்", "MindGarden", "அணுகல் அமைப்புகள்", "ஆரோக்கிய சமையலறை", "முகப்புத் திரை"}};
     private static final String[] OPENING = {"Opening %s.", "Membuka %s.", "正在打开%s。", "%s திறக்கப்படுகிறது."};
 
     @Override

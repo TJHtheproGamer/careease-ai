@@ -24,6 +24,21 @@ public class ArmRaise extends Exercise {
 
     /** The higher of the two arms counts, so one-arm raises work too. */
     @Override
+    public String benefit(int lang) {
+        return new String[] {"Easier reaching up high", "Mudah mencapai tempat tinggi", "伸手拿高处东西更轻松", "உயரத்தில் எட்டுவது எளிது"}[lang];
+    }
+
+    @Override
+    public String position() {
+        return "EITHER";
+    }
+
+    @Override
+    public String view() {
+        return "FRONT";
+    }
+
+    @Override
     public double measure(Pose p) {
         double left = p.angle(Pose.L_HIP, Pose.L_SHOULDER, Pose.L_ELBOW);
         double right = p.angle(Pose.R_HIP, Pose.R_SHOULDER, Pose.R_ELBOW);

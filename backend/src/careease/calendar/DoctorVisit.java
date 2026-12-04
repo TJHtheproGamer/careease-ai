@@ -42,4 +42,5 @@ public class DoctorVisit extends CalendarItem {
     @Override public int durationMinutes() { return 60; }
     @Override public boolean daily() { return false; }
     @Override public int[] alertsBefore() { return new int[]{24 * 60, 60}; }
+    @Override public String openPath() { return "/medibridge/appointments"; }
 }

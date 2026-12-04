@@ -28,6 +28,11 @@ public abstract class CalendarItem {
     /** Minutes before the start when the phone pops up an alert (0 = at the time). */
     public abstract int[] alertsBefore();
 
+    /** The CareEase screen a pop-up reminder opens when tapped. */
+    public String openPath() {
+        return "/dashboard";
+    }
+
     /** Writes this entry as a VEVENT block. */
     public void write(StringBuilder out, String stamp) {
         line(out, "BEGIN:VEVENT");

@@ -19,11 +19,14 @@ public class CalendarFile {
     private static final String[] FAMILY_NAME = {"CareEase: %s", "CareEase: %s", "CareEase：%s", "CareEase: %s"};
 
     private final CalendarItem[] items;
+    /** true for a medicine time already ticked as taken today (pop-up reminders skip it). */
+    private final boolean[] done;
     private int count;
     private final String name;
 
     private CalendarFile(int capacity, String name) {
         this.items = new CalendarItem[capacity];
+        this.done = new boolean[capacity];
         this.name = name;
     }
 
@@ -43,19 +46,22 @@ public class CalendarFile {
             String dosage = d.getMedication().getDosage();
             String medicine = d.getMedication().getName() + (dosage == null || dosage.isEmpty() ? "" : " " + dosage);
             f.add(new MedicineTime("careease-" + key + "-dose-" + d.getReminder().getId() + "@careease",
-                    medicine, d.getMedication().getInstructions(), d.getReminder().getTime(), now.toLocalDate(), forPerson, l));
+                    medicine, d.getMedication().getInstructions(), d.getReminder().getTime(), now.toLocalDate(), forPerson, l), d.isTaken());
         }
         for (int i = 0; i < visitCount; i++) {
             Appointment a = visits[i];
             f.add(new DoctorVisit("careease-" + key + "-visit-" + a.getId() + "@careease",
-                    a.getTitle(), a.getPlace(), a.getNotes(), a.getWhen(), forPerson, l));
+                    a.getTitle(), a.getPlace(), a.getNotes(), a.getWhen(), forPerson, l), false);
         }
         return f;
     }
 
-    private void add(CalendarItem item) {
+    private void add(CalendarItem item, boolean alreadyDone) {
+        done[count] = alreadyDone;
         items[count++] = item;
     }
+
+    public boolean isDone(int i) { return done[i]; }
 
     public int size() { return count; }
     public CalendarItem get(int i) { return items[i]; }

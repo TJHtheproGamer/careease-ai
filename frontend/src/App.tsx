@@ -16,6 +16,7 @@ const PrescriptionScanner = lazy(() => import('./pages/PrescriptionScanner'))
 const VoiceAssistant = lazy(() => import('./pages/VoiceAssistant'))
 const TermSimplifier = lazy(() => import('./pages/TermSimplifier'))
 const RehabVision = lazy(() => import('./pages/RehabVision'))
+const HealthyKitchen = lazy(() => import('./pages/HealthyKitchen'))
 const MindGarden = lazy(() => import('./pages/mindgarden/MindGardenApp'))
 const BookAppointment = lazy(() => import('./pages/BookAppointment'))
 const Caregiver = lazy(() => import('./pages/Caregiver'))
@@ -58,6 +59,7 @@ export default function App() {
               <Route path="/translate" element={<Navigate to="/terms" replace />} />
               <Route path="/mind-motion" element={<MindMotionHub />} />
               <Route path="/mind-motion/rehab" element={<RehabVision />} />
+              <Route path="/mind-motion/kitchen" element={<HealthyKitchen />} />
               <Route path="/mind-motion/garden/*" element={<MindGarden />} />
               <Route path="/accessibility" element={<AccessibilitySettings />} />
               <Route path="/profile" element={<Profile />} />

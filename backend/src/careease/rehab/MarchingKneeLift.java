@@ -24,6 +24,21 @@ public class MarchingKneeLift extends Exercise {
 
     /** The more bent hip is the lifted leg. */
     @Override
+    public String benefit(int lang) {
+        return new String[] {"Better balance and walking", "Imbangan dan berjalan lebih baik", "平衡更好，走路更稳", "சிறந்த சமநிலை மற்றும் நடை"}[lang];
+    }
+
+    @Override
+    public String position() {
+        return "STANDING";
+    }
+
+    @Override
+    public String view() {
+        return "SIDE";
+    }
+
+    @Override
     public double measure(Pose p) {
         double left = p.angle(Pose.L_SHOULDER, Pose.L_HIP, Pose.L_KNEE);
         double right = p.angle(Pose.R_SHOULDER, Pose.R_HIP, Pose.R_KNEE);
@@ -59,6 +74,11 @@ public class MarchingKneeLift extends Exercise {
     @Override
     public double maxTarget() {
         return 145;
+    }
+
+    @Override
+    public double minRange() {
+        return 15;
     }
 
     @Override
