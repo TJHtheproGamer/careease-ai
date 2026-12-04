@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
-import { Accessibility, Contrast, Eye, Mic, Sparkles, Volume2, Moon } from 'lucide-react'
+import { Accessibility, Contrast, Eye, Sparkles, Volume2, Moon } from 'lucide-react'
 import { usePreferences } from '../context/Preferences'
 import { Badge, Button, Card, PageHeader } from '../components/ui'
 import { LanguagePicker } from '../components/AccessibilityPanel'
@@ -40,7 +39,7 @@ export default function AccessibilitySettings() {
             icon={<Contrast className="size-5" />}
             label={t('highContrast')}
             description={prefs.elderlyMode ? `${t('highContrastDesc')} (${t('elderlyMode')})` : t('highContrastDesc')}
-            checked={prefs.highContrast || prefs.elderlyMode}
+            checked={prefs.highContrast || (prefs.elderlyMode && !prefs.darkMode)}
             disabled={prefs.elderlyMode}
             onChange={(v) => update({ highContrast: v })}
           />
@@ -55,8 +54,8 @@ export default function AccessibilitySettings() {
             icon={<Moon className="size-5" />}
             label={UX_TEXT[prefs.language].darkMode}
             description={UX_TEXT[prefs.language].darkModeDesc}
-            checked={prefs.darkMode && !prefs.highContrast && !prefs.elderlyMode}
-            disabled={prefs.highContrast || prefs.elderlyMode}
+            checked={prefs.darkMode && !prefs.highContrast}
+            disabled={prefs.highContrast}
             onChange={(v) => update({ darkMode: v })}
           />
         </Card>
@@ -78,7 +77,6 @@ export default function AccessibilitySettings() {
             ) : (
               <p className="text-sm text-warn">{t('ttsUnsupported')}</p>
             )}
-            <Link to="/medibridge/assistant" className="mt-3 inline-flex items-center gap-1.5 font-semibold text-accent"><Mic className="size-4" /> {t('voiceAssistant')}</Link>
           </div>
         </Card>
 

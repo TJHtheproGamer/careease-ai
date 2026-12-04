@@ -66,9 +66,6 @@ export function TodayTodo({ doses, totalDoses, visits, loading, onDose }: {
           <Link to="/medibridge/reminders" className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs font-bold text-ink hover:border-brand/50 sm:px-3 sm:text-sm hover:text-brand">
             <Pill className="size-3.5" aria-hidden />{x.medicines}
           </Link>
-          <Link to="/medibridge/appointments" className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs font-bold text-ink hover:border-amber-400/60 sm:px-3 sm:text-sm hover:text-amber-300">
-            <CalendarCheck className="size-3.5" aria-hidden />{x.appointments}
-          </Link>
         </div>
       </div>
       {total > 0 && (

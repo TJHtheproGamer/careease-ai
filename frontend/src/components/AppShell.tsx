@@ -2,12 +2,11 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import clsx from 'clsx'
-import { Accessibility, ChevronRight, CloudOff, House, BookOpenText, LogOut, Pill, Siren, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
+import { Accessibility, CalendarCheck, ChevronRight, CloudOff, House, BookOpenText, LogOut, Sprout, HeartPulse, Stethoscope, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { clearAllDrafts } from '../lib/useDraft'
 import { AUTH_TEXT } from '../i18n/auth'
 import { UX_TEXT } from '../i18n/ux'
-import { EMERGENCY_TEXT } from '../i18n/emergency'
 import { usePreferences } from '../context/Preferences'
 import { useRefreshStatus, useStatusFailed, useSystemStatus } from '../lib/SystemStatus'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -17,7 +16,7 @@ import type { StringKey } from '../i18n/strings'
 
 const NAV: { to: string; key: StringKey; icon: typeof House }[] = [
   { to: '/dashboard', key: 'navHome', icon: House },
-  { to: '/medibridge', key: 'navMediBridge', icon: Pill },
+  { to: '/medibridge/appointments', key: 'navAppointments', icon: CalendarCheck },
   { to: '/terms', key: 'mtTerms', icon: BookOpenText },
   { to: '/mind-motion', key: 'navMindMotion', icon: Sprout },
   { to: '/profile', key: 'navProfile', icon: UserRound },
@@ -39,7 +38,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
 }
 
 /** Ends the session in Java (the cookie is cleared) and goes back to the home page. */
-export function SignOutButton({ className }: { className?: string }) {
+export function SignOutButton({ className, iconOnly = false }: { className?: string; iconOnly?: boolean }) {
   const { prefs } = usePreferences()
   const refresh = useRefreshStatus()
   const navigate = useNavigate()
@@ -54,8 +53,9 @@ export function SignOutButton({ className }: { className?: string }) {
   }
   return (
     <button type="button" onClick={out} disabled={busy}
-      className={clsx('inline-flex min-h-11 items-center gap-2 rounded-xl px-3 font-bold text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-60', className)}>
-      <LogOut className="size-5" aria-hidden /> {AUTH_TEXT[prefs.language].signOut}
+      aria-label={iconOnly ? AUTH_TEXT[prefs.language].signOut : undefined} title={iconOnly ? AUTH_TEXT[prefs.language].signOut : undefined}
+      className={clsx('inline-flex min-h-11 items-center gap-2 rounded-xl font-bold text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-60', iconOnly ? 'min-w-11 justify-center' : 'px-3', className)}>
+      <LogOut className="size-5" aria-hidden /> {!iconOnly && AUTH_TEXT[prefs.language].signOut}
     </button>
   )
 }
@@ -81,6 +81,7 @@ function AiModeBadge() {
 export function AppShell() {
   const { t, prefs } = usePreferences()
   const location = useLocation()
+  const isHome = location.pathname === '/dashboard'
   const pageKey = location.pathname.startsWith('/mind-motion/garden') ? '/mind-motion/garden' : location.pathname
   const status = useSystemStatus()
   const failed = useStatusFailed()
@@ -106,11 +107,12 @@ export function AppShell() {
 
   return (
     <div className="min-h-dvh">
-      {/* Desktop sidebar */}
-      <aside className="print:hidden fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface/90 px-4 py-5 backdrop-blur lg:flex">
+      {/* Desktop sidebar: Elderly Mode gets a simple phone-launcher look with big picture tiles */}
+      {prefs.elderlyMode ? <ElderSidebar /> : <aside className="print:hidden fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface/90 px-4 py-5 backdrop-blur lg:flex">
         <div className="px-2"><Logo /></div>
         <nav className="mt-8 flex flex-col gap-1.5" aria-label="Main">
-          {NAV.map(({ to, key, icon: Icon }) => (
+          {/* Profile lives at the bottom, under "Signed in as" */}
+          {NAV.filter(({ to }) => to !== '/profile').map(({ to, key, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -132,12 +134,6 @@ export function AppShell() {
           ))}
         </nav>
 
-        <Link to="/emergency" className="mt-6 flex items-center gap-3 rounded-2xl border border-danger/20 bg-danger-soft px-3 py-3 font-bold text-danger transition-colors hover:border-danger/50">
-          <span className="grid size-9 place-items-center rounded-xl bg-danger text-white"><Siren className="size-[1.15rem]" aria-hidden /></span>
-          <span className="flex-1 leading-tight">{EMERGENCY_TEXT[prefs.language].title}</span>
-          <ChevronRight className="size-4" aria-hidden />
-        </Link>
-
         <div className="mt-auto rounded-2xl bg-surface-2 p-3">
           <NavLink
             to="/accessibility"
@@ -150,27 +146,32 @@ export function AppShell() {
           </NavLink>
         </div>
         {status?.username && (
-          <div className="mt-3 flex items-center gap-2 px-2">
-            <span className="min-w-0 flex-1 text-xs text-muted">
-              {AUTH_TEXT[prefs.language].signedInAs}<br /><b className="block truncate text-sm text-ink">{status.username}</b>
-            </span>
-            <SignOutButton className="text-sm" />
+          <div className="mt-3 flex items-center gap-1">
+            <NavLink to="/profile" aria-label={t('navProfile')}
+              className={({ isActive }) => clsx('flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-2 py-2 transition-colors',
+                isActive ? 'bg-brand-soft' : 'hover:bg-surface-2')}>
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted"><UserRound className="size-[1.15rem]" aria-hidden /></span>
+              <span className="min-w-0 whitespace-nowrap text-xs text-muted">
+                {AUTH_TEXT[prefs.language].signedInAs}<b className="block truncate text-sm text-ink">{status.username}</b>
+              </span>
+            </NavLink>
+            <SignOutButton iconOnly />
           </div>
         )}
-      </aside>
+      </aside>}
 
-      {/* Top bar */}
-      <header className="print:hidden sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur lg:ml-64">
+      {/* Top bar: the home page keeps only the logo (on phones), nothing else */}
+      <header className={clsx('print:hidden sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur lg:ml-64', isHome && 'lg:hidden')}>
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 md:px-8">
           <div className="lg:hidden"><Logo /></div>
-          <div className="ml-auto flex items-center gap-2">
+          {!isHome && <div className="ml-auto flex items-center gap-2">
             <AiModeBadge />
             <Link to="/medibridge/book" aria-label={u.talkToDoctor}
               className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-line bg-surface px-3 font-bold text-brand shadow-card transition-colors hover:border-brand/50">
               <Stethoscope className="size-5" aria-hidden /><span className="hidden md:inline">{u.talkToDoctor}</span>
             </Link>
             <HelpButton />
-          </div>
+          </div>}
         </div>
       </header>
 
@@ -187,7 +188,7 @@ export function AppShell() {
       )}
 
       {/* MindGarden keeps its own state across its tabs, so its sub-pages share one page key */}
-      <main className="pb-28 lg:ml-64 lg:pb-12 print:ml-0 print:pb-0">
+      <main className="pb-28 lg:ml-64 lg:pb-32 print:ml-0 print:pb-0">
         <AnimatePresence mode="wait">
           <motion.div
             key={pageKey}
@@ -228,5 +229,58 @@ export function AppShell() {
       </nav>
 
     </div>
+  )
+}
+
+/** Elderly Mode's sidebar, laid out like a simple phone launcher: big picture tiles in two columns (sign out is on the Profile page). */
+const TILES: { to: string; label: (t: (k: StringKey) => string) => string; icon: typeof House; colour: string }[] = [
+  { to: '/dashboard', label: (t) => t('navHome'), icon: House, colour: '#0e7c6b' },
+  { to: '/medibridge/appointments', label: (t) => t('navAppointments'), icon: CalendarCheck, colour: '#2563eb' },
+  { to: '/terms', label: (t) => t('mtTerms'), icon: BookOpenText, colour: '#7c3aed' },
+  { to: '/mind-motion', label: (t) => t('navMindMotion'), icon: Sprout, colour: '#c4522f' },
+  { to: '/accessibility', label: (t) => t('navAccessibility'), icon: Accessibility, colour: '#db2777' },
+  { to: '/profile', label: (t) => t('navProfile'), icon: UserRound, colour: '#0891b2' },
+]
+function ElderSidebar() {
+  const { t } = usePreferences()
+  return (
+    <aside className="print:hidden fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-4 overflow-y-auto border-r border-line bg-surface px-3 py-4 lg:flex">
+      <div className="px-1"><Logo /></div>
+
+      {/* the four main places: big, square picture tiles, each in its own colour */}
+      <nav aria-label="Main" className="grid max-h-[40rem] min-h-[20rem] flex-1 auto-rows-fr grid-cols-2 gap-2.5">
+        {TILES.slice(0, 4).map(({ to, label, icon: Icon, colour }) => (
+          <NavLink key={to} to={to} end={to === '/dashboard'}
+            style={({ isActive }) => (isActive ? { background: colour, borderColor: colour } : { background: `${colour}1a`, borderColor: `${colour}40` })}
+            className={({ isActive }) => clsx('group flex flex-col items-center justify-center gap-2.5 rounded-3xl border-2 p-2 text-center transition-transform hover:-translate-y-0.5 active:scale-[0.97]',
+              isActive && 'shadow-lift')}>
+            {({ isActive }) => (
+              <>
+                <span className={clsx('grid size-16 place-items-center rounded-full shadow-card', isActive ? 'bg-white/25 text-white' : 'text-white')}
+                  style={isActive ? undefined : { background: colour }}>
+                  <Icon className="size-8" aria-hidden />
+                </span>
+                <span className={clsx('text-[0.95rem] font-extrabold leading-tight', isActive ? 'text-white' : 'text-ink')}>{label(t)}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+
+      {/* settings and profile matter less: two quiet rows at the bottom */}
+      <div className="mt-auto flex flex-col gap-1.5 border-t border-line pt-3">
+        {TILES.slice(4).map(({ to, label, icon: Icon, colour }) => (
+          <NavLink key={to} to={to}
+            className={({ isActive }) => clsx('flex min-h-12 items-center gap-3 rounded-2xl px-2.5 transition-colors',
+              isActive ? 'bg-brand-soft' : 'hover:bg-surface-2')}>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full text-white" style={{ background: colour }}>
+              <Icon className="size-[1.1rem]" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{label(t)}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+          </NavLink>
+        ))}
+      </div>
+    </aside>
   )
 }

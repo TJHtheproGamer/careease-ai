@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { motion } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, EyeOff } from 'lucide-react'
 import type { RepState } from '../lib/api'
-import { figureFromAngles, type Point } from '../lib/pose'
+import type { Point } from '../lib/pose'
 import { usePreferences } from '../context/Preferences'
 import { TWIN_TEXT } from '../i18n/twin'
 import { Card } from './ui'
@@ -152,17 +152,14 @@ export function DigitalTwin({ state, pointsRef, aspect, mirror, running }: {
   const { prefs } = usePreferences()
   const tw = TWIN_TEXT[prefs.language]
   const youRef = useRef<HTMLCanvasElement>(null)
-  const targetRef = useRef<HTMLCanvasElement>(null)
   const stateRef = useRef(state)
   stateRef.current = state
 
   useEffect(() => {
     let raf = 0
-    const start = performance.now()
-    const frame = (now: number) => {
+    const frame = () => {
       const s = stateRef.current
       const you = youRef.current?.getContext('2d')
-      const tgt = targetRef.current?.getContext('2d')
       const color = STATUS_COLOR[s?.formStatus ?? 'NOT_VISIBLE']
       if (you && pointsRef.current) {
         const j = s?.joints
@@ -171,16 +168,6 @@ export function DigitalTwin({ state, pointsRef, aspect, mirror, running }: {
         if (j?.hip != null) labels.push({ at: L_HIP, text: `${j.hip}°` })
         if (j?.shoulder != null) labels.push({ at: L_SH, text: `${j.shoulder}°` })
         drawFigure(you, pointsRef.current, color, { aspect, mirror, labels })
-      }
-      if (tgt && s?.reference) {
-        // the target figure moves slowly from rest to target and back, showing how the movement should look
-        const w = 0.5 - 0.5 * Math.cos(((now - start) / 4000) * 2 * Math.PI)
-        const r = s.reference.rest, t = s.reference.target
-        const knee = r.knee + (t.knee - r.knee) * w, hip = r.hip + (t.hip - r.hip) * w, sh = r.shoulder + (t.shoulder - r.shoulder) * w
-        drawFigure(tgt, figureFromAngles(knee, hip, sh), '#6366f1', {
-          aspect: 640 / 480, ghost: true,
-          labels: [{ at: L_KNEE, text: `${Math.round(knee)}°` }, { at: L_HIP, text: `${Math.round(hip)}°` }],
-        })
       }
       raf = requestAnimationFrame(frame)
     }
@@ -205,17 +192,13 @@ export function DigitalTwin({ state, pointsRef, aspect, mirror, running }: {
       {!state && !running ? (
         <p className="rounded-xl bg-surface-2 p-6 text-center text-muted">{tw.waiting}</p>
       ) : (
-        <div className="grid gap-4 md:grid-cols-[1fr_1fr_minmax(0,1.1fr)]">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <figure className="overflow-hidden rounded-2xl bg-slate-900">
             <canvas ref={youRef} width={360} height={420} className="aspect-[6/7] w-full" aria-label={tw.you} />
             <figcaption className="flex items-center justify-between px-3 py-2 text-sm font-semibold text-white">
               {tw.you}
               <span className="flex items-center gap-1" style={{ color: STATUS_COLOR[status] }}><StatusIcon className="size-4" aria-hidden /> {tw.statusText[status]}</span>
             </figcaption>
-          </figure>
-          <figure className="overflow-hidden rounded-2xl bg-slate-900">
-            <canvas ref={targetRef} width={360} height={420} className="aspect-[6/7] w-full" aria-label={tw.target} />
-            <figcaption className="px-3 py-2 text-sm font-semibold text-indigo-300">{tw.target}</figcaption>
           </figure>
 
           <div className="flex flex-col gap-3">

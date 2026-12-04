@@ -3,19 +3,29 @@ import { Link, useSearchParams } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
 import {
-  Accessibility, AlertOctagon, ArrowLeft, Building2, CalendarCheck, CalendarClock, Check, Hospital, Languages, LocateFixed,
-  MapPin, Mic, MicOff, Phone, Stethoscope, Users,
+  Accessibility, AlertOctagon, ArrowLeft, Brain, Building2, CalendarCheck, CalendarClock, Check, Clock, Hospital, Languages, LocateFixed,
+  Droplets, Frown, HeartCrack, MapPin, Mic, MicOff, MessageCircleQuestion, Phone, Pill, Stethoscope, Thermometer, Users, Wind,
 } from 'lucide-react'
 import { api, ApiError, type Clinic, type ClinicList, type Booking, type VisitReason, type VoiceAnswer } from '../lib/api'
 import { listen, recognitionSupported } from '../lib/recognition'
 import { speak as speakRaw } from '../lib/speech'
 import { usePreferences } from '../context/Preferences'
 import { CARE_TEXT, LOCALE } from '../i18n/care'
-import { Badge, Button, Card, ErrorNote, PageHeader, SafetyNote, Skeleton } from '../components/ui'
+import { Button, Card, ErrorNote, PageHeader, Skeleton } from '../components/ui'
 
 type Step = 'reason' | 'safety' | 'emergency' | 'clinic' | 'time' | 'confirm' | 'done'
 const ORDER: Step[] = ['reason', 'safety', 'clinic', 'time', 'confirm']
 const REASONS: VisitReason[] = ['UNWELL', 'FOLLOW_UP', 'REFILL', 'OTHER']
+/** Pictures for the five danger signs, in the order of CARE_TEXT.safetyList: chest pain, breathing, face/arm (stroke), bleeding, fainting/confused. */
+const DANGER_ICONS = [HeartCrack, Wind, Frown, Droplets, Brain]
+
+/** A picture and colour for each reason, so the first question is four big picture tiles. */
+const REASON_ART: Record<VisitReason, { Icon: typeof Pill; colour: string }> = {
+  UNWELL: { Icon: Thermometer, colour: '#e05d44' },
+  FOLLOW_UP: { Icon: CalendarCheck, colour: '#2563eb' },
+  REFILL: { Icon: Pill, colour: '#0e7c6b' },
+  OTHER: { Icon: MessageCircleQuestion, colour: '#7c3aed' },
+}
 
 /** A big microphone button that hears one short answer and asks the Java backend what it means. */
 function VoiceAnswerButton({ expectNumber, onAnswer, autoStart }: {
@@ -113,7 +123,6 @@ export default function BookAppointment() {
   const [day, setDay] = useState(0)
   const [slot, setSlot] = useState<string | null>(null)
   const [familyNames, setFamilyNames] = useState<string>('')
-  const [notify, setNotify] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [booking, setBooking] = useState<Booking | null>(null)
@@ -205,7 +214,7 @@ export default function BookAppointment() {
     setBusy(true)
     setError(null)
     try {
-      const b = await api.book(clinic.id, slot, reason, notify && !!familyNames)
+      const b = await api.book(clinic.id, slot, reason, !!familyNames) // family is always told when there is one
       setBooking(b)
       go('done')
     } catch (e) {
@@ -251,9 +260,10 @@ export default function BookAppointment() {
 
   return (
     <>
-      <PageHeader back="/medibridge" icon={<Stethoscope className="size-6" />} title={c.bookTitle} subtitle={c.bookIntro} />
+      {/* Elderly Mode keeps the screen short: no intro line (the confirm step still asks before anything is booked) */}
+      <PageHeader back="/dashboard" icon={<Stethoscope className="size-6" />} title={c.bookTitle} subtitle={prefs.elderlyMode ? undefined : c.bookIntro} />
 
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-4xl">
         {index >= 0 && (
           <div className="mb-5 flex items-center gap-3" aria-label={`${index + 1} / ${ORDER.length}`}>
             {backTo[step] && (
@@ -276,9 +286,22 @@ export default function BookAppointment() {
             {step === 'reason' && (
               <Card className="flex flex-col gap-3 p-5 md:p-6">
                 <h2 className="text-2xl font-bold">{c.reasonQ}</h2>
-                {REASONS.map((r, i) => (
-                  <BigChoice key={r} number={i + 1} selected={reason === r} onClick={() => { setReason(r); go('safety') }}>{c.reasons[r]}</BigChoice>
-                ))}
+                {/* four picture tiles in a 2 x 2 grid: all fit on one screen, even with bigger text */}
+                <div className="grid grid-cols-2 gap-3">
+                  {REASONS.map((r, i) => {
+                    const { Icon, colour } = REASON_ART[r]
+                    return (
+                      <motion.button key={r} type="button" whileTap={{ scale: 0.97 }} onClick={() => { setReason(r); go('safety') }}
+                        aria-label={`${i + 1}. ${c.reasons[r]}`}
+                        style={{ background: reason === r ? `${colour}33` : `${colour}14`, borderColor: reason === r ? colour : `${colour}40` }}
+                        className="relative flex min-h-36 flex-col items-center justify-center gap-2.5 rounded-3xl border-2 p-3 text-center transition-transform hover:-translate-y-0.5">
+                        <span className="absolute left-3 top-3 grid size-7 place-items-center rounded-full bg-surface text-sm font-bold text-muted" aria-hidden>{i + 1}</span>
+                        <span className="grid size-14 place-items-center rounded-full text-white shadow-card" style={{ background: colour }}><Icon className="size-7" aria-hidden /></span>
+                        <span className="text-lg font-extrabold leading-tight">{c.reasons[r]}</span>
+                      </motion.button>
+                    )
+                  })}
+                </div>
                 {voice(true)}
               </Card>
             )}
@@ -286,12 +309,17 @@ export default function BookAppointment() {
             {step === 'safety' && (
               <Card className="flex flex-col gap-4 p-5 md:p-6">
                 <h2 className="text-2xl font-bold">{c.safetyQ}</h2>
-                <ul className="flex flex-col gap-2">
-                  {c.safetyList.map((s) => (
-                    <li key={s} className="flex items-start gap-3 rounded-xl bg-danger-soft/60 px-4 py-3 text-lg">
-                      <AlertOctagon className="mt-1 size-5 shrink-0 text-danger" aria-hidden /> {s}
-                    </li>
-                  ))}
+                {/* the five danger signs as pictures (the short words stay: these must never be misread) */}
+                <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                  {c.safetyList.map((s, i) => {
+                    const Icon = DANGER_ICONS[i] ?? AlertOctagon
+                    return (
+                      <li key={s} className="flex flex-col items-center gap-2 rounded-2xl border-2 border-danger/30 bg-danger-soft/60 px-2 py-3 text-center">
+                        <span className="grid size-14 place-items-center rounded-full bg-danger text-white shadow-card"><Icon className="size-7" aria-hidden /></span>
+                        <span className="text-sm font-bold leading-snug">{s}</span>
+                      </li>
+                    )
+                  })}
                 </ul>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <BigChoice tone="danger" onClick={() => go('emergency')}>{c.safetyYes}</BigChoice>
@@ -326,7 +354,7 @@ export default function BookAppointment() {
                   <h2 className="text-2xl font-bold">{c.clinicQ}</h2>
                   <Button variant="secondary" icon={<LocateFixed className="size-5" />} onClick={useLocation}>{c.useLocation}</Button>
                 </div>
-                <p className="text-sm text-muted">{locNote ?? (clinics?.usedYourLocation ? c.nearYou : c.nearDefault)}</p>
+                {locNote && <p className="text-sm font-semibold text-warn" role="alert">{locNote}</p>}
                 {!clinics && [0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}
                 {clinics?.clinics.map((cl, i) => (
                   <BigChoice key={cl.id} number={i + 1} onClick={() => chooseClinic(cl)}>
@@ -335,16 +363,32 @@ export default function BookAppointment() {
                       <span className="truncate">{cl.name}</span>
                     </span>
                     <span className="mt-1 flex items-start gap-1.5 text-sm font-normal text-muted"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden /> {cl.address}</span>
-                    <span className="mt-2 flex flex-wrap gap-1.5">
-                      <Badge tone="neutral">{cl.distanceKm} {c.kmAway}</Badge>
-                      {cl.speaksYourLanguage && <Badge tone="ok"><Languages className="size-3" /> {c.speaksYou}</Badge>}
-                      <Badge tone={cl.wheelchair ? 'brand' : 'warn'}><Accessibility className="size-3" /> {cl.wheelchair ? c.wheelchair : c.noWheelchair}</Badge>
-                      <Badge tone="neutral">{c.hours} {cl.hours}{cl.openSaturday ? '' : ` · ${c.satClosed}`}</Badge>
+                    {/* the facts as pictures: distance, language, wheelchair, opening hours (the words are in the tooltip / screen reader) */}
+                    <span className="mt-2 flex flex-wrap items-center gap-1.5 text-sm font-bold">
+                      <span title={`${cl.distanceKm} ${c.kmAway}`} className="inline-flex items-center gap-1 rounded-full bg-surface-2 py-0.5 pl-0.5 pr-2.5">
+                        <span className="grid size-6 place-items-center rounded-full bg-[#2563eb] text-white"><MapPin className="size-3.5" aria-hidden /></span>
+                        {cl.distanceKm} km<span className="sr-only"> {c.kmAway}</span>
+                      </span>
+                      {cl.speaksYourLanguage && (
+                        <span title={c.speaksYou} className="grid size-7 place-items-center rounded-full bg-[#16a34a] text-white">
+                          <Languages className="size-4" aria-hidden /><span className="sr-only">{c.speaksYou}</span>
+                        </span>
+                      )}
+                      <span title={cl.wheelchair ? c.wheelchair : c.noWheelchair}
+                        className={clsx('relative grid size-7 place-items-center rounded-full text-white', cl.wheelchair ? 'bg-[#0e7c6b]' : 'bg-[#94a3b8]')}>
+                        <Accessibility className="size-4" aria-hidden />
+                        {!cl.wheelchair && <span className="absolute h-0.5 w-6 rotate-45 rounded bg-danger" aria-hidden />}
+                        <span className="sr-only">{cl.wheelchair ? c.wheelchair : c.noWheelchair}</span>
+                      </span>
+                      <span title={`${c.hours} ${cl.hours}${cl.openSaturday ? '' : ` · ${c.satClosed}`}`} className="inline-flex items-center gap-1 rounded-full bg-surface-2 py-0.5 pl-0.5 pr-2.5">
+                        <span className="grid size-6 place-items-center rounded-full bg-[#f59e0b] text-white"><Clock className="size-3.5" aria-hidden /></span>
+                        <span className="sr-only">{c.hours} </span>{cl.hours.replace('-', '–')}
+                        {!cl.openSaturday && <span className="sr-only"> · {c.satClosed}</span>}
+                      </span>
                     </span>
                   </BigChoice>
                 ))}
                 {clinics && voice(true)}
-                <SafetyNote>{c.demoClinics}</SafetyNote>
               </Card>
             )}
 
@@ -384,18 +428,11 @@ export default function BookAppointment() {
                   <div><dt className="text-sm font-semibold text-muted">{c.time}</dt><dd className="font-bold">{fullFmt(slot)}</dd></div>
                   <div><dt className="text-sm font-semibold text-muted">{c.reason}</dt><dd className="font-bold">{c.reasons[reason]}</dd></div>
                 </dl>
-                <label className={clsx('flex min-h-14 items-center gap-3 rounded-xl border-2 px-4 text-lg font-semibold', familyNames ? 'border-line' : 'border-line opacity-60')}>
-                  <input type="checkbox" className="size-6 accent-[var(--brand)]" checked={notify && !!familyNames} disabled={!familyNames}
-                    onChange={(e) => setNotify(e.target.checked)} />
-                  <span>{c.notifyFamily}{familyNames ? ` (${familyNames})` : ''}</span>
-                </label>
-                {!familyNames && <p className="text-sm text-muted">{c.noFamily}</p>}
                 <Button size="lg" loading={busy} icon={<CalendarCheck className="size-6" />} onClick={confirm} className="min-h-16 text-xl">
                   {busy ? c.booking : c.yesBook}
                 </Button>
                 <Button variant="secondary" onClick={() => go('time')}>{c.back}</Button>
                 {voice(false)}
-                <SafetyNote>{c.demoClinics}</SafetyNote>
               </Card>
             )}
 

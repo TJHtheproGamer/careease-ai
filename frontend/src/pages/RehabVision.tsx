@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Armchair, Camera, Check, CheckCircle2, Dumbbell, Flag, Minus, Play, Plus, ScanFace, ShieldCheck, SlidersHorizontal, Square, User, Wand2 } from 'lucide-react'
+import { Armchair, Camera, Check, CheckCircle2, Dumbbell, Flag, LayoutGrid, Minus, Play, Plus, ScanFace, Square, User, Wand2 } from 'lucide-react'
 import { usePreferences } from '../context/Preferences'
 import { api, ApiError, type Exercise, type Lang, type RehabHistory, type RepState } from '../lib/api'
 import { BONES, drawSkeleton, encodePoints, loadPoseModel, pickPoints, simulatedPoints, type Point } from '../lib/pose'
 import { speak } from '../lib/speech'
-import { Badge, Button, Card, ErrorNote, PageHeader, SafetyNote, Skeleton } from '../components/ui'
-import { DigitalTwin } from '../components/DigitalTwin'
+import { Badge, Button, Card, ErrorNote, PageHeader, Skeleton } from '../components/ui'
+import { TWIN_TEXT } from '../i18n/twin'
 
 type Mode = 'camera' | 'simulated'
 const SEND_EVERY_MS = 100
@@ -14,16 +14,16 @@ const SEND_EVERY_MS = 100
 type Filter = 'ALL' | 'SEATED' | 'STANDING'
 const RV: Record<Lang, {
   all: string; sitting: string; standing: string; either: string; front: string; side: string
-  adjust: string; easier: string; harder: string; exercises: string
+  adjust: string; easier: string; harder: string; exercises: string; change: string
 }> = {
   en: { all: 'All', sitting: 'Sitting', standing: 'Standing', either: 'Sit or stand', front: 'Face the camera', side: 'Side-on to camera',
-    adjust: 'Adjust how far to move', easier: 'Easier', harder: 'Harder', exercises: 'exercises' },
+    adjust: 'Adjust how far to move', easier: 'Easier', harder: 'Harder', exercises: 'exercises', change: 'Change' },
   ms: { all: 'Semua', sitting: 'Duduk', standing: 'Berdiri', either: 'Duduk atau berdiri', front: 'Menghadap kamera', side: 'Sisi ke kamera',
-    adjust: 'Laraskan sejauh mana bergerak', easier: 'Lebih mudah', harder: 'Lebih sukar', exercises: 'senaman' },
+    adjust: 'Laraskan sejauh mana bergerak', easier: 'Lebih mudah', harder: 'Lebih sukar', exercises: 'senaman', change: 'Tukar' },
   zh: { all: '全部', sitting: '坐着做', standing: '站着做', either: '坐站都可以', front: '面对镜头', side: '侧身对镜头',
-    adjust: '调整动作幅度', easier: '轻松一点', harder: '难一点', exercises: '个运动' },
+    adjust: '调整动作幅度', easier: '轻松一点', harder: '难一点', exercises: '个运动', change: '换一个' },
   ta: { all: 'அனைத்தும்', sitting: 'உட்கார்ந்து', standing: 'நின்று', either: 'உட்கார்ந்தோ நின்றோ', front: 'கேமராவை நோக்கி', side: 'கேமராவுக்குப் பக்கவாட்டில்',
-    adjust: 'எவ்வளவு அசைய வேண்டும் என மாற்றுங்கள்', easier: 'எளிதாக', harder: 'கடினமாக', exercises: 'பயிற்சிகள்' },
+    adjust: 'எவ்வளவு அசைய வேண்டும் என மாற்றுங்கள்', easier: 'எளிதாக', harder: 'கடினமாக', exercises: 'பயிற்சிகள்', change: 'மாற்று' },
 }
 
 /** How far past the rest and target positions the practice figure moves, so every simulated rep is reachable. */
@@ -39,7 +39,12 @@ function simRange(ex: Exercise, target: number) {
 const SEAT_Y: Record<string, number> = { SIT_TO_STAND: 360, SEATED_KNEE: 305, SEATED_MARCH: 305 }
 
 /** A small moving picture of the exercise, drawn from the same stick figure the practice mode uses. */
-function ExerciseFigure({ ex, animate, className, light }: { ex: Exercise; animate: boolean; className?: string; light?: boolean }) {
+function ExerciseFigure({ ex, animate, className, light, range, colour }: {
+  ex: Exercise; animate: boolean; className?: string; light?: boolean
+  /** exact rest and target angles to move between (from Java); without it the card's default range is used */
+  range?: { from: number; to: number }
+  colour?: string
+}) {
   const [time, setTime] = useState(2)
   useEffect(() => {
     if (!animate) { setTime(2); return }
@@ -49,14 +54,15 @@ function ExerciseFigure({ ex, animate, className, light }: { ex: Exercise; anima
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
   }, [animate])
-  const { from, to } = simRange(ex, ex.defaultTarget)
-  const p = simulatedPoints(ex.key, time, from, to).map((q) => ({ x: q.x * 640, y: q.y * 480 }))
+  const { from, to } = range ?? simRange(ex, ex.defaultTarget)
+  // one 4-second cycle repeated, so the picture always shows the clean movement (no deliberate demo mistakes)
+  const p = simulatedPoints(ex.key, time % 4, from, to).map((q) => ({ x: q.x * 640, y: q.y * 480 }))
   const mid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }
   const hip = { x: (p[4].x + p[5].x) / 2, y: (p[4].y + p[5].y) / 2 }
   const len = Math.hypot(mid.x - hip.x, mid.y - hip.y) || 1
   const head = { x: mid.x + ((mid.x - hip.x) / len) * 42, y: mid.y + ((mid.y - hip.y) / len) * 42 }
   const seat = SEAT_Y[ex.key]
-  const ink = light ? '#ffffff' : 'var(--brand)'
+  const ink = colour ?? (light ? '#ffffff' : 'var(--brand)')
   return (
     <svg viewBox="140 20 360 460" className={className} aria-hidden>
       <line x1="170" y1="470" x2="470" y2="470" stroke={light ? 'rgba(255,255,255,.25)' : 'var(--line)'} strokeWidth="6" strokeLinecap="round" />
@@ -73,27 +79,29 @@ function ExerciseFigure({ ex, animate, className, light }: { ex: Exercise; anima
   )
 }
 
+/** One exercise as a big moving picture with its name; a small round badge shows sitting or standing. */
 function ExerciseCard({ ex, selected, disabled, onPick, lang }: { ex: Exercise; selected: boolean; disabled: boolean; onPick: () => void; lang: Lang }) {
   const x = RV[lang]
+  const pos = ex.position === 'SEATED' ? x.sitting : ex.position === 'STANDING' ? x.standing : x.either
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onPick}
       aria-pressed={selected}
-      className={clsx('group relative flex w-[42%] shrink-0 snap-start flex-col rounded-2xl border-2 p-2.5 sm:w-auto text-left transition-all disabled:opacity-60 sm:p-3',
+      title={ex.benefit}
+      className={clsx('group relative flex w-[46%] shrink-0 snap-start flex-col items-center gap-2 rounded-3xl border-2 p-2.5 text-center transition-all disabled:opacity-60 sm:w-auto',
         selected ? 'border-brand bg-brand-soft shadow-card' : 'border-line/80 bg-surface hover:-translate-y-0.5 hover:border-brand/50')}
     >
-      {selected && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-brand text-white"><Check className="size-4" aria-hidden /></span>}
-      <div className={clsx('mb-2 grid aspect-[5/4] place-items-center rounded-xl', selected ? 'bg-surface/70' : 'bg-surface-2')}>
-        <ExerciseFigure ex={ex} animate={selected} className="h-full max-h-28 w-full" />
+      {selected && <span className="absolute right-2 top-2 z-10 grid size-8 place-items-center rounded-full bg-brand text-white shadow-card"><Check className="size-5" strokeWidth={3} aria-hidden /></span>}
+      <div className={clsx('relative grid aspect-square w-full place-items-center rounded-2xl', selected ? 'bg-surface/70' : 'bg-surface-2')}>
+        <ExerciseFigure ex={ex} animate={selected} className="h-full max-h-40 w-full p-1" />
+        <span title={pos} className="absolute bottom-1.5 left-1.5 grid size-9 place-items-center rounded-full bg-surface text-muted shadow-card">
+          {ex.position === 'STANDING' ? <User className="size-5" aria-hidden /> : <Armchair className="size-5" aria-hidden />}
+          <span className="sr-only">{pos}</span>
+        </span>
       </div>
-      <span className="font-bold leading-tight">{ex.name}</span>
-      <span className="mt-0.5 line-clamp-2 text-xs text-muted sm:text-sm">{ex.benefit}</span>
-      <span className="mt-auto flex items-center gap-1 pt-2 text-xs font-semibold text-muted">
-        {ex.position === 'STANDING' ? <User className="size-3.5" aria-hidden /> : <Armchair className="size-3.5" aria-hidden />}
-        {ex.position === 'SEATED' ? x.sitting : ex.position === 'STANDING' ? x.standing : x.either}
-      </span>
+      <span className="text-lg font-extrabold leading-tight [overflow-wrap:anywhere]">{ex.name}</span>
     </button>
   )
 }
@@ -113,14 +121,13 @@ export default function RehabVision() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('ALL')
+  const [picking, setPicking] = useState(true)
   const x = RV[lang]
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const loop = useRef({ raf: 0, stream: null as MediaStream | null, sending: false, lastSent: 0, start: 0, active: false })
   const lastReps = useRef(0)
-  const latestPoints = useRef<Point[] | null>(null)
-  const [aspectUsed, setAspectUsed] = useState(4 / 3)
 
   const exercise = exercises.find((e) => e.key === selected)
 
@@ -192,7 +199,6 @@ export default function RehabVision() {
       return
     }
 
-    setAspectUsed(aspect)
     // the simulated figure moves a little past the rest and target positions so every rep is reachable
     const { from, to } = simRange(exercise, targetAngle)
     const l = loop.current
@@ -219,7 +225,6 @@ export default function RehabVision() {
         ctx.fillRect(0, canvas.height * 0.975, canvas.width, canvas.height * 0.025)
       }
       drawSkeleton(ctx, points, brand, false)
-      latestPoints.current = points
 
       if (!l.sending && now - l.lastSent >= SEND_EVERY_MS) {
         l.sending = true
@@ -249,37 +254,46 @@ export default function RehabVision() {
 
   const progressPct = Math.round((state?.progress ?? 0) * 100)
   const shown = exercises.filter((e) => filter === 'ALL' || e.position === filter || e.position === 'EITHER')
-  const weekPct = history ? Math.min(100, Math.round((100 * history.thisWeek) / Math.max(1, history.weeklyGoal))) : 0
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <PageHeader back="/mind-motion" icon={<Dumbbell className="size-6" />} title="RehabVision" subtitle={t('rvIntro')} />
+      <PageHeader back="/mind-motion" icon={<Dumbbell className="size-6" />} title="RehabVision" />
 
-      {/* 1. pick an exercise */}
+      {/* 1. pick an exercise; once chosen it shrinks to one row with a Change button */}
+      {!picking && exercise ? (
+        <Card className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
+          <div className="grid size-20 shrink-0 place-items-center rounded-2xl bg-brand-soft">
+            <ExerciseFigure ex={exercise} animate={false} className="size-full p-1" />
+          </div>
+          <p className="min-w-0 flex-1 text-xl font-extrabold leading-tight [overflow-wrap:anywhere]">{exercise.name}</p>
+          <Button variant="secondary" size="lg" icon={<LayoutGrid className="size-5" />} disabled={running} onClick={() => setPicking(true)}>{x.change}</Button>
+        </Card>
+      ) : (
       <Card className="p-3 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">{t('rvChoose')} {exercises.length > 0 && <span className="text-sm font-semibold text-muted">· {exercises.length} {x.exercises}</span>}</h2>
+          <h2 className="text-xl font-extrabold">{t('rvChoose')}</h2>
           <div className="flex gap-1 rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label={t('rvChoose')}>
             {(['ALL', 'SEATED', 'STANDING'] as const).map((f) => (
               <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}
-                className={clsx('flex min-h-9 items-center gap-1 rounded-lg px-3 text-sm font-semibold', filter === f ? 'bg-surface text-brand shadow-sm' : 'text-muted')}>
-                {f === 'SEATED' && <Armchair className="size-4" aria-hidden />}
-                {f === 'STANDING' && <User className="size-4" aria-hidden />}
+                className={clsx('flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-base font-bold', filter === f ? 'bg-surface text-brand shadow-sm' : 'text-muted')}>
+                {f === 'SEATED' && <Armchair className="size-5" aria-hidden />}
+                {f === 'STANDING' && <User className="size-5" aria-hidden />}
                 {f === 'ALL' ? x.all : f === 'SEATED' ? x.sitting : x.standing}
               </button>
             ))}
           </div>
         </div>
         {exercises.length === 0 ? <Skeleton className="h-40" /> : (
-          <div className="no-scrollbar -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-5">
+          <div className="no-scrollbar -mx-3 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-3 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 xl:grid-cols-5">
             {shown.map((ex) => (
-              <ExerciseCard key={ex.key} ex={ex} lang={lang} selected={selected === ex.key} disabled={running} onPick={() => setSelected(ex.key)} />
+              <ExerciseCard key={ex.key} ex={ex} lang={lang} selected={selected === ex.key} disabled={running} onPick={() => { setSelected(ex.key); setPicking(false) }} />
             ))}
           </div>
         )}
       </Card>
+      )}
 
-      <div className="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* 2. the practice stage */}
         <div className="space-y-4">
           <Card className="overflow-hidden">
@@ -307,6 +321,15 @@ export default function RehabVision() {
 
               {mode === 'simulated' && running && (
                 <Badge tone="warn" className="absolute left-3 top-3">{t('rvSimulated')}</Badge>
+              )}
+
+              {/* the target movement, shown right on the video so you can copy it */}
+              {running && state && exercise && (
+                <figure className={clsx('absolute left-3 w-[28%] max-w-52 overflow-hidden rounded-2xl border-2 border-indigo-400/60 bg-slate-950/75 backdrop-blur',
+                  mode === 'simulated' ? 'top-12' : 'top-3')}>
+                  <ExerciseFigure ex={exercise} animate light colour="#818cf8" range={{ from: state.rest, to: state.target }} className="aspect-[6/7] w-full p-2" />
+                  <figcaption className="bg-indigo-500/90 px-2 py-1 text-center text-sm font-bold leading-tight text-white">{TWIN_TEXT[lang].target}</figcaption>
+                </figure>
               )}
 
               {state && running && (
@@ -349,14 +372,7 @@ export default function RehabVision() {
             </div>
           )}
 
-          {/* on phones the twin shows only during practice, so Start sits right under the picture */}
-          <div className={clsx(!running && !state && 'hidden lg:block')}>
-            <DigitalTwin state={state} pointsRef={latestPoints} aspect={aspectUsed} mirror={mode === 'camera'} running={running} />
-          </div>
 
-          <p className="flex items-start gap-2 text-sm text-muted">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden /> {t('rvPrivacy')}
-          </p>
         </div>
 
         {/* 3. simple controls */}
@@ -370,61 +386,48 @@ export default function RehabVision() {
                   aria-checked={mode === m}
                   disabled={running}
                   onClick={() => setMode(m)}
-                  className={clsx('flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold',
+                  className={clsx('flex min-h-12 items-center justify-center gap-1.5 rounded-lg px-1 text-base font-bold leading-tight',
                     mode === m ? 'bg-surface text-brand shadow-sm' : 'text-muted')}
                 >
-                  {m === 'camera' ? <Camera className="size-4" aria-hidden /> : <Wand2 className="size-4" aria-hidden />}
+                  {m === 'camera' ? <Camera className="size-5 shrink-0" aria-hidden /> : <Wand2 className="size-5 shrink-0" aria-hidden />}
                   {m === 'camera' ? t('rvCamera') : t('rvSimulated')}
                 </button>
               ))}
             </div>
             {mode === 'simulated' && <p className="text-sm text-warn">{t('rvSimulatedNote')}</p>}
 
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-semibold">{t('rvTargetReps')}</span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-lg font-extrabold">{t('rvTargetReps')}</span>
               <div className="flex items-center gap-2">
                 <button type="button" aria-label="-1" disabled={running || targetReps <= 1} onClick={() => setTargetReps((n) => Math.max(1, n - 1))}
-                  className="grid size-11 place-items-center rounded-full border border-line bg-surface-2 disabled:opacity-40"><Minus className="size-5" aria-hidden /></button>
-                <span className="w-10 text-center text-2xl font-bold tabular-nums" aria-live="polite">{targetReps}</span>
+                  className="grid size-14 place-items-center rounded-full border-2 border-line bg-surface-2 disabled:opacity-40"><Minus className="size-6" strokeWidth={3} aria-hidden /></button>
+                <span className="w-14 text-center text-4xl font-extrabold tabular-nums" aria-live="polite">{targetReps}</span>
                 <button type="button" aria-label="+1" disabled={running || targetReps >= 30} onClick={() => setTargetReps((n) => Math.min(30, n + 1))}
-                  className="grid size-11 place-items-center rounded-full border border-line bg-surface-2 disabled:opacity-40"><Plus className="size-5" aria-hidden /></button>
+                  className="grid size-14 place-items-center rounded-full border-2 border-line bg-surface-2 disabled:opacity-40"><Plus className="size-6" strokeWidth={3} aria-hidden /></button>
               </div>
             </div>
 
-            {exercise && targetAngle != null && (
-              <details className="group rounded-xl border border-line/80 p-3">
-                <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-muted">
-                  <SlidersHorizontal className="size-4" aria-hidden /> {x.adjust}
-                  <b className="ml-auto tabular-nums text-ink">{targetAngle}°</b>
-                </summary>
-                <input type="range" min={exercise.minTarget} max={exercise.maxTarget} step={exercise.maxTarget - exercise.minTarget > 30 ? 5 : 1}
-                  value={targetAngle} disabled={running} aria-label={`${t('rvTargetAngle')} (${exercise.joint})`}
-                  onChange={(e) => setTargetAngle(Number(e.target.value))} className="mt-3 w-full accent-[var(--brand)]" />
-                <div className="flex justify-between text-xs text-muted">
-                  <span>{exercise.increases ? x.easier : x.harder}</span>
-                  <span>{exercise.increases ? x.harder : x.easier}</span>
-                </div>
-                <p className="mt-1 text-xs text-muted">{t('rvTargetAngleHelp')}</p>
-              </details>
-            )}
 
             {running ? (
               <Button variant="danger" size="lg" className="w-full" icon={<Square className="size-5" />} onClick={finish}>{t('rvFinish')}</Button>
             ) : (
               <Button size="lg" className="w-full" icon={<Play className="size-5" />} onClick={start} loading={loading} disabled={!exercise}>
-                {t('rvStart')}{exercise ? ` · ${exercise.name}` : ''}
+                {t('rvStart')}
               </Button>
             )}
           </Card>
 
           <Card className="p-4 sm:p-5">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="font-bold">{t('rvHistory')}</h2>
-              {history && <span className="text-sm font-semibold text-brand">{history.thisWeek} / {history.weeklyGoal} {t('rvThisWeek')}</span>}
-            </div>
+            <h2 className="mb-3 text-lg font-extrabold">{t('rvHistory')}</h2>
             {history && (
-              <div className="mb-3 h-2.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                <div className="h-full rounded-full bg-gradient-to-r from-brand to-accent" style={{ width: `${weekPct}%` }} />
+              // this week as pictures: one circle per session in the weekly goal, ticked when done
+              <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label={`${history.thisWeek} / ${history.weeklyGoal} ${t('rvThisWeek')}`}>
+                {Array.from({ length: Math.min(10, history.weeklyGoal) }, (_, i) => (
+                  <span key={i} aria-hidden className={clsx('grid size-9 place-items-center rounded-full', i < history.thisWeek ? 'bg-ok text-white' : 'bg-surface-2 text-muted')}>
+                    {i < history.thisWeek ? <Check className="size-5" strokeWidth={3} /> : <Dumbbell className="size-4" />}
+                  </span>
+                ))}
+                <span className="ml-1 text-lg font-extrabold tabular-nums">{history.thisWeek}/{history.weeklyGoal}</span>
               </div>
             )}
             {!history ? <Skeleton className="h-20" /> : history.sessions.length === 0 ? (
@@ -432,7 +435,7 @@ export default function RehabVision() {
             ) : (
               <ul className="divide-y divide-line">
                 {history.sessions.slice(0, 5).map((s) => (
-                  <li key={s.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <li key={s.id} className="flex items-center justify-between gap-2 py-2 text-base">
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{s.exerciseName}</p>
                       <p className="text-muted">{new Date(s.startedAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}
@@ -446,7 +449,6 @@ export default function RehabVision() {
               </ul>
             )}
           </Card>
-          <SafetyNote>{t('rvSafety')}</SafetyNote>
         </div>
       </div>
     </div>

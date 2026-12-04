@@ -44,7 +44,7 @@ export default function Caregiver() {
 
   return (
     <>
-      <PageHeader back="/medibridge" icon={<Users className="size-6" />} title={c.familyTitle} subtitle={c.familyIntro} />
+      <PageHeader back="/profile" icon={<Users className="size-6" />} title={c.familyTitle} subtitle={c.familyIntro} />
       {view.error && <ErrorNote message={view.error} onRetry={view.reload} />}
       {!v && !view.error && <Skeleton className="h-64" />}
       {v && (

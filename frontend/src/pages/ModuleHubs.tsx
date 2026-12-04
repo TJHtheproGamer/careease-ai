@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
-import { ArrowRight, Bell, ChefHat, FileText, Dumbbell, Flower2, Pill, ScanLine, Sprout, Stethoscope } from 'lucide-react'
+import { ArrowRight, Bell, ChefHat, FileText, Dumbbell, Flower2, Pill, ScanLine, Stethoscope } from 'lucide-react'
 import { CARE_TEXT } from '../i18n/care'
 import { REPORT_TEXT } from '../i18n/report'
 import type { ReactNode } from 'react'
@@ -47,6 +47,27 @@ function TileGrid({ tiles }: { tiles: Tile[] }) {
   )
 }
 
+/** Big picture tiles, each tinted in its own colour (the same look as the Elderly Mode menu): a big picture and one name. */
+function PictureTiles({ tiles }: { tiles: { to: string; title: string; desc: string; icon: typeof Dumbbell; colour: string }[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      {tiles.map(({ to, title, desc, icon: Icon, colour }, i) => (
+        <motion.div key={to} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
+          <Link to={to} title={desc} style={{ background: `${colour}1a`, borderColor: `${colour}40` }}
+            className="relative flex h-full min-h-52 flex-col items-center justify-center gap-4 overflow-hidden rounded-3xl border-2 p-4 text-center transition-transform hover:-translate-y-1 active:scale-[0.98] sm:min-h-72">
+            {/* a large faint copy of the picture behind, for a bit of depth */}
+            <Icon className="absolute -bottom-6 -right-6 size-36 opacity-10" style={{ color: colour }} aria-hidden />
+            <span className="relative grid size-24 place-items-center rounded-full text-white shadow-lift sm:size-32" style={{ background: colour }}>
+              <Icon className="size-12 sm:size-16" aria-hidden />
+            </span>
+            <span className="relative text-xl font-extrabold leading-tight sm:text-2xl">{title}</span>
+          </Link>
+        </motion.div>
+      ))}
+    </div>
+  )
+}
+
 export function MediBridgeHub() {
   const { t, prefs } = usePreferences()
   const c = CARE_TEXT[prefs.language]
@@ -75,11 +96,11 @@ export function MindMotionHub() {
   const kitchen = KITCHEN_TILE[prefs.language]
   return (
     <>
-      <HubHero icon={<Sprout className="size-7" />} title={t('modMindMotionTitle')} subtitle={t('modMindMotionDesc')} gradient="from-[#a9442a] via-[#c4522f] to-[#df7353]" />
-      <TileGrid tiles={[
-        { to: '/mind-motion/rehab', title: 'RehabVision', desc: t('rehabTileDesc'), icon: <Dumbbell className="size-6" />, tone: 'tone-sky' },
-        { to: '/mind-motion/garden', title: 'MindGarden', desc: t('gardenTileDesc'), icon: <Flower2 className="size-6" />, tone: 'tone-rose' },
-        { to: '/mind-motion/kitchen', title: kitchen[0], desc: kitchen[1], icon: <ChefHat className="size-6" />, tone: 'tone-amber' },
+      <h1 className="sr-only">{t('modMindMotionTitle')}</h1>
+      <PictureTiles tiles={[
+        { to: '/mind-motion/rehab', title: 'RehabVision', desc: t('rehabTileDesc'), icon: Dumbbell, colour: '#2563eb' },
+        { to: '/mind-motion/garden', title: 'MindGarden', desc: t('gardenTileDesc'), icon: Flower2, colour: '#db2777' },
+        { to: '/mind-motion/kitchen', title: kitchen[0], desc: kitchen[1], icon: ChefHat, colour: '#d97706' },
       ]} />
     </>
   )

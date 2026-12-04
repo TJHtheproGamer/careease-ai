@@ -115,6 +115,13 @@ export function VoiceFab() {
     startListening()
   }
 
+  // the big "Talk to Ease" button on the home page opens this same pop-up
+  useEffect(() => {
+    const onTalk = () => openPopup()
+    window.addEventListener('careease:talk', onTalk)
+    return () => window.removeEventListener('careease:talk', onTalk)
+  })
+
   // the full assistant page already has its own big microphone
   if (pathname.startsWith('/medibridge/assistant')) return null
 
@@ -191,7 +198,8 @@ export function VoiceFab() {
         )}
       </AnimatePresence>
 
-      <motion.button
+      {/* the home page has its own big Talk to Ease button, so the small one is not shown there */}
+      {pathname !== '/dashboard' && <motion.button
         type="button"
         onClick={() => (open ? setOpen(false) : openPopup())}
         aria-label={x.button}
@@ -204,7 +212,7 @@ export function VoiceFab() {
           {open ? <X className="size-6" aria-hidden /> : <Mic className="size-6" aria-hidden />}
         </span>
         <span className="hidden sm:inline">{x.button}</span>
-      </motion.button>
+      </motion.button>}
     </div>
   )
 }

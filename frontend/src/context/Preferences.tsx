@@ -62,11 +62,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement
     root.classList.toggle('elderly', prefs.elderlyMode)
     setSpeechPace(prefs.elderlyMode)
-    root.classList.toggle('contrast', prefs.highContrast || prefs.elderlyMode)
+    // Elderly Mode brings high contrast too, unless the person chose dark mode
+    root.classList.toggle('contrast', prefs.highContrast || (prefs.elderlyMode && !prefs.darkMode))
     root.classList.toggle('reduce-motion', prefs.reduceMotion)
-    // High contrast (and Elderly Mode, which turns it on) always wins over dark mode
-    root.classList.toggle('dark', prefs.darkMode && !prefs.highContrast && !prefs.elderlyMode)
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', prefs.darkMode ? '#0f1622' : '#0e7c6b')
+    // the High contrast switch itself always wins over dark mode
+    root.classList.toggle('dark', prefs.darkMode && !prefs.highContrast)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', prefs.darkMode && !prefs.highContrast ? '#0f1622' : '#0e7c6b')
     root.lang = prefs.language
     localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))
   }, [prefs])

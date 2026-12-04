@@ -85,7 +85,7 @@ export function AccessibilityPanel({ open, onClose }: { open: boolean; onClose: 
                 icon={<Contrast className="size-5" />}
                 label={t('highContrast')}
                 description={t('highContrastDesc')}
-                checked={prefs.highContrast || prefs.elderlyMode}
+                checked={prefs.highContrast || (prefs.elderlyMode && !prefs.darkMode)}
                 onChange={(v) => update({ highContrast: v })}
               />
               <Toggle

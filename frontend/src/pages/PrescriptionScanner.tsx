@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'framer-motion'
 import clsx from 'clsx'
-import { AlertTriangle, Bell, Camera, Check, ClipboardType, FileText, RotateCcw, ScanLine, Sparkles } from 'lucide-react'
+import { AlertTriangle, Bell, Camera, Check, ClipboardType, FileText, Hand, Moon, Pill, RotateCcw, ScanLine, Sparkles, Sun, Sunrise, Sunset, UtensilsCrossed } from 'lucide-react'
 import { api, ApiError, formatTime, type Lang, type Prescription, type RxItem } from '../lib/api'
 import { shrinkImage } from '../lib/image'
 import { useDraft } from '../lib/useDraft'
@@ -33,28 +33,131 @@ function LanguageChips({ value, onChange }: { value: Lang; onChange: (l: Lang) =
   )
 }
 
-function ItemCard({ item, lang, index }: { item: RxItem; lang: Lang; index: number }) {
-  const { t } = usePreferences()
+const ADD_ALL = {
+  en: { add: 'Add all to reminders', added: 'Added to reminders', skipped: 'not added: please check it first' },
+  ms: { add: 'Tambah semua ke peringatan', added: 'Ditambah ke peringatan', skipped: 'tidak ditambah: sila semak dahulu' },
+  zh: { add: '全部加入提醒', added: '已加入提醒', skipped: '未加入：请先核对' },
+  ta: { add: 'அனைத்தையும் நினைவூட்டலில் சேர்', added: 'நினைவூட்டலில் சேர்க்கப்பட்டது', skipped: 'சேர்க்கப்படவில்லை: முதலில் சரிபார்க்கவும்' },
+} as const
+
+/**
+ * One button that turns every clear medicine on the scan into a reminder, at the suggested times (changeable later).
+ * Anything marked unclear is left out on purpose, so a misread dose never becomes a reminder by itself.
+ */
+function AddAllReminders({ rx }: { rx: Prescription }) {
+  const { prefs } = usePreferences()
+  const x = ADD_ALL[prefs.language]
   const [state, setState] = useState<'idle' | 'saving' | 'added' | 'error'>('idle')
   const [error, setError] = useState('')
-  const unclear = item.flags.length > 0
+  const ready = rx.items.filter((i) => i.flags.length === 0 && i.suggestedReminders.length > 0)
+  const skipped = rx.items.filter((i) => !ready.includes(i))
+  if (ready.length === 0) return null
 
-  const addReminders = async () => {
+  const addAll = async () => {
     setState('saving')
     try {
-      await api.addMedication({
-        name: item.name,
-        dosage: [item.strength, item.form].filter(Boolean).join(' '),
-        instructions: item.originalText.replace(/\s+/g, ' ').slice(0, 300),
-        source: 'PRESCRIPTION',
-        reminders: item.suggestedReminders,
-      })
+      for (const item of ready) {
+        await api.addMedication({
+          name: item.name,
+          dosage: [item.strength, item.form].filter(Boolean).join(' '),
+          instructions: item.originalText.replace(/\s+/g, ' ').slice(0, 300),
+          source: 'PRESCRIPTION',
+          reminders: item.suggestedReminders,
+        })
+      }
       setState('added')
     } catch (e) {
       setError((e as Error).message)
       setState('error')
     }
   }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {state === 'added' ? (
+        <span className="inline-flex min-h-11 items-center gap-1.5 px-2 font-bold text-ok"><Check className="size-5" aria-hidden /> {x.added}</span>
+      ) : (
+        <Button icon={<Bell className="size-4" />} loading={state === 'saving'} onClick={addAll}>{x.add}</Button>
+      )}
+      {state === 'added' && skipped.length > 0 && (
+        <span className="text-sm font-semibold text-warn">{skipped.map((i) => i.name).join(', ')}: {x.skipped}</span>
+      )}
+      {state === 'error' && <span className="text-sm text-danger" role="alert">{error}</span>}
+    </div>
+  )
+}
+
+const PICTURE_TEXT = {
+  en: { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night', needed: 'Only when needed', AFTER: 'After food', BEFORE: 'Before food', WITH: 'With food', EMPTY_STOMACH: 'Empty stomach' },
+  ms: { morning: 'Pagi', afternoon: 'Tengah hari', evening: 'Petang', night: 'Malam', needed: 'Bila perlu sahaja', AFTER: 'Selepas makan', BEFORE: 'Sebelum makan', WITH: 'Semasa makan', EMPTY_STOMACH: 'Perut kosong' },
+  zh: { morning: '早上', afternoon: '中午', evening: '傍晚', night: '晚上', needed: '需要时才吃', AFTER: '饭后', BEFORE: '饭前', WITH: '随餐', EMPTY_STOMACH: '空腹' },
+  ta: { morning: 'காலை', afternoon: 'மதியம்', evening: 'மாலை', night: 'இரவு', needed: 'தேவைப்படும்போது மட்டும்', AFTER: 'உணவுக்குப் பின்', BEFORE: 'உணவுக்கு முன்', WITH: 'உணவுடன்', EMPTY_STOMACH: 'வெறும் வயிற்றில்' },
+} as const
+
+/** The time of day as a picture: sunrise, sun, sunset or moon, each with its own colour. */
+function partOfDay(time: string) {
+  const h = Number(time.slice(0, 2))
+  if (h < 11) return { key: 'morning', Icon: Sunrise, colour: '#f59e0b' } as const
+  if (h < 16) return { key: 'afternoon', Icon: Sun, colour: '#f97316' } as const
+  if (h < 20) return { key: 'evening', Icon: Sunset, colour: '#e05d44' } as const
+  return { key: 'night', Icon: Moon, colour: '#6366f1' } as const
+}
+
+/** How many to take, drawn: a capsule picture for capsules, a round tablet for everything else (at most 4 drawn). */
+function DosePills({ dose, form }: { dose: string | null; form: string | null }) {
+  const n = Math.min(4, Math.max(1, Math.round(Number(/\d+(\.\d+)?/.exec(dose ?? '')?.[0] ?? 1))))
+  const capsule = /caps/i.test(form ?? '')
+  return (
+    <span className="flex items-center gap-1">
+      {Array.from({ length: n }, (_, i) => capsule
+        ? <Pill key={i} className="size-6 -rotate-45 text-brand" aria-hidden />
+        : <span key={i} aria-hidden className="relative size-6 rounded-full bg-gradient-to-br from-white to-slate-200 shadow-[inset_0_-2px_0_rgba(0,0,0,0.15)] ring-1 ring-black/10">
+            <span className="absolute left-1/2 top-1 bottom-1 w-px -translate-x-1/2 bg-slate-400/70" />
+          </span>)}
+      <span className="ml-0.5 text-sm font-extrabold">×{n}</span>
+    </span>
+  )
+}
+
+/** A picture strip for one medicine: when to take it (sun / moon), how many (pills) and food (plate). */
+function DoseStrip({ item }: { item: RxItem }) {
+  const { prefs } = usePreferences()
+  const x = PICTURE_TEXT[prefs.language]
+  const asNeeded = item.frequencyCode === 'PRN'
+  if (item.suggestedReminders.length === 0 && !asNeeded) return null
+  return (
+    <div className="mt-3 flex flex-wrap items-stretch gap-2">
+      {asNeeded ? (
+        <div className="flex min-w-32 flex-col items-center gap-1.5 rounded-2xl border-2 border-line bg-surface-2 px-4 py-3 text-center">
+          <span className="grid size-11 place-items-center rounded-full bg-[#0ea5e9] text-white"><Hand className="size-6" aria-hidden /></span>
+          <span className="text-sm font-bold">{x.needed}</span>
+          <DosePills dose={item.dose} form={item.form} />
+        </div>
+      ) : item.suggestedReminders.map((r) => {
+        const { key, Icon, colour } = partOfDay(r.time)
+        return (
+          <div key={r.time} className="flex min-w-28 flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-3 text-center"
+            style={{ background: `${colour}14`, borderColor: `${colour}40` }}>
+            <span className="grid size-11 place-items-center rounded-full text-white" style={{ background: colour }}><Icon className="size-6" aria-hidden /></span>
+            <span className="text-sm font-bold leading-tight">{x[key]}<span className="block text-xs font-semibold text-muted">{formatTime(r.time)}</span></span>
+            <DosePills dose={item.dose} form={item.form} />
+          </div>
+        )
+      })}
+      {item.mealTiming !== 'NONE' && (
+        <div className="flex min-w-28 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-line bg-surface-2 px-4 py-3 text-center">
+          <span className="grid size-11 place-items-center rounded-full bg-[#16a34a] text-white"><UtensilsCrossed className="size-6" aria-hidden /></span>
+          <span className="text-sm font-bold">{x[item.mealTiming]}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ItemCard({ item, lang, index }: { item: RxItem; lang: Lang; index: number }) {
+  const { t } = usePreferences()
+  const unclear = item.flags.length > 0
+  const hasPictures = item.suggestedReminders.length > 0 || item.frequencyCode === 'PRN'
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.06 }}>
@@ -67,11 +170,11 @@ function ItemCard({ item, lang, index }: { item: RxItem; lang: Lang; index: numb
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg font-bold">{item.name}</h3>
               {item.strength && <span className="text-muted">{item.strength}</span>}
-              {item.frequency && <Badge tone="accent">{item.frequency}</Badge>}
               {item.durationDays > 0 && <Badge tone="neutral">{item.durationDays} d</Badge>}
             </div>
 
-            {item.simplified ? (
+            {/* the pictures replace the sentence; a medicine with no pictures keeps its sentence (or the check-first note) */}
+            {hasPictures ? null : item.simplified ? (
               <div className="mt-3 flex items-start gap-2 rounded-xl bg-surface-2 p-4">
                 <p className="flex-1 text-lg font-semibold leading-relaxed">{item.simplified}</p>
                 <SpeakButton text={`${item.name}. ${item.simplified}`} />
@@ -79,7 +182,8 @@ function ItemCard({ item, lang, index }: { item: RxItem; lang: Lang; index: numb
             ) : (
               <p className="mt-3 rounded-xl bg-warn-soft p-4 font-semibold text-warn">{t('checkWithPharmacist')}</p>
             )}
-            {lang !== 'en' && item.simplifiedEnglish && (
+            <DoseStrip item={item} />
+            {!hasPictures && lang !== 'en' && item.simplifiedEnglish && (
               <p className="mt-2 text-sm text-muted">English: {item.simplifiedEnglish}</p>
             )}
 
@@ -92,62 +196,21 @@ function ItemCard({ item, lang, index }: { item: RxItem; lang: Lang; index: numb
                 ))}
               </ul>
             )}
-
-            <details className="mt-3 text-sm">
-              <summary className="cursor-pointer font-semibold text-muted">{t('originalText')}</summary>
-              <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-surface-2 p-3 font-mono text-[0.85rem]">{item.originalText}</pre>
-            </details>
           </div>
         </div>
 
-        {item.suggestedReminders.length > 0 && (
-          <div className="flex flex-wrap items-center gap-3 border-t border-line bg-surface-2/60 px-5 py-3">
-            <div className="flex-1 text-sm text-muted">
-              {t('suggestedTimes')}:{' '}
-              <span className="font-semibold text-ink">{item.suggestedReminders.map((r) => formatTime(r.time)).join(' · ')}</span>
-            </div>
-            {state === 'added' ? (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-ok"><Check className="size-5" /> {t('added')}</span>
-            ) : (
-              <Button variant="secondary" icon={<Bell className="size-4" />} loading={state === 'saving'} onClick={addReminders}>
-                {t('addToReminders')}
-              </Button>
-            )}
-            {state === 'error' && <span className="w-full text-sm text-danger">{error}</span>}
-          </div>
-        )}
       </Card>
     </motion.div>
   )
 }
 
-function ResultView({ rx, lang, onLang, onReset }: { rx: Prescription; lang: Lang; onLang: (l: Lang) => void; onReset: () => void }) {
+function ResultView({ rx, lang, onReset }: { rx: Prescription; lang: Lang; onReset: () => void }) {
   const noAi = useNoAiKey()
   const { t } = usePreferences()
   const status = useSystemStatus()
-  const sourceLabel = rx.source === 'PHOTO' ? 'Photo read by AI' : rx.source === 'SAMPLE' ? 'Sample prescription (fictional)' : 'Typed text'
-  const allSimple = rx.items.map((i) => (i.simplified ? `${i.name}. ${i.simplified}` : `${i.name}. ${t('checkWithPharmacist')}`)).join(' ')
 
   return (
     <div className="flex flex-col gap-5">
-      <Card className="flex flex-wrap items-center gap-4 p-5">
-        <div className="grid size-12 place-items-center rounded-2xl bg-brand text-white"><FileText className="size-6" /></div>
-        <div className="flex-1">
-          <div className="text-xl font-bold">{rx.items.length} {t('medicinesFound')}</div>
-          <div className="mt-1 flex flex-wrap gap-2">
-            <Badge tone={rx.source === 'SAMPLE' ? 'warn' : 'neutral'}>{sourceLabel}</Badge>
-            {rx.unclearCount > 0 && <Badge tone="warn"><AlertTriangle className="size-3" /> {rx.unclearCount} {t('needsChecking')}</Badge>}
-          </div>
-        </div>
-        <SpeakButton text={allSimple} label={t('readAloud')} />
-        <Button variant="ghost" icon={<RotateCcw className="size-4" />} onClick={onReset}>{t('scanAnother')}</Button>
-      </Card>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="font-semibold">{t('explainIn')}:</span>
-        <LanguageChips value={lang} onChange={onLang} />
-      </div>
-
       {rx.items.map((item, i) => <ItemCard key={`${rx.id}-${i}-${lang}`} item={item} lang={lang} index={i} />)}
 
       <Card className="p-5">
@@ -166,14 +229,12 @@ function ResultView({ rx, lang, onLang, onReset }: { rx: Prescription; lang: Lan
         )}
       </Card>
 
-      {rx.otherText && (
-        <details className="rounded-2xl border border-line bg-surface p-5 text-sm">
-          <summary className="cursor-pointer font-semibold">{t('originalText')}</summary>
-          <pre className="mt-3 whitespace-pre-wrap font-mono">{rx.originalText}</pre>
-        </details>
-      )}
 
-      <SafetyNote>{rx.confirmNote}</SafetyNote>
+
+      {/* scan another (reading every medicine aloud sits up by the title) */}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button icon={<RotateCcw className="size-4" />} onClick={onReset}>{t('scanAnother')}</Button>
+      </div>
     </div>
   )
 }
@@ -192,6 +253,7 @@ export default function PrescriptionScanner() {
   const [rx, setRx] = useState<Prescription | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const recent = useAsync(api.prescriptions)
+  const hasRecent = (recent.data?.length ?? 0) > 0
 
   // open a saved prescription, e.g. from the voice assistant (?id=3)
   const idParam = params.get('id')
@@ -199,11 +261,6 @@ export default function PrescriptionScanner() {
     if (idParam) api.prescription(Number(idParam), lang).then(setRx).catch((e) => setError(e.message))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idParam])
-
-  const changeLang = async (l: Lang) => {
-    setLang(l)
-    if (rx) setRx(await api.prescription(rx.id, l))
-  }
 
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return
@@ -250,16 +307,23 @@ export default function PrescriptionScanner() {
 
   return (
     <>
-      <PageHeader back="/medibridge" icon={<ScanLine className="size-6" />} title={t('scanTitle')} subtitle={t('scanIntro')} />
+      <PageHeader back="/dashboard" icon={<ScanLine className="size-6" />} title={t('scanTitle')}
+        actions={rx ? <>
+          <SpeakButton label={t('readAloud')} className="min-h-11 px-4 text-base"
+            text={rx.items.map((i) => (i.simplified ? `${i.name}. ${i.simplified}` : `${i.name}. ${t('checkWithPharmacist')}`)).join(' ')} />
+          <AddAllReminders key={rx.id} rx={rx} />
+        </> : undefined} />
 
       <AnimatePresence mode="wait">
         {rx ? (
           <motion.div key="result" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <ResultView rx={rx} lang={lang} onLang={changeLang} onReset={reset} />
+            <ResultView rx={rx} lang={lang} onReset={reset} />
           </motion.div>
         ) : (
-          <motion.div key="input" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid gap-6 lg:grid-cols-3">
-            <Card className="flex flex-col gap-5 p-5 lg:col-span-2">
+          <motion.div key="input" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className={clsx('grid gap-6', hasRecent && 'lg:grid-cols-3')}>
+            {/* the form fills the page; it only shares the row when there are recent scans to list beside it */}
+            <Card className={clsx('flex flex-col gap-5 p-5 sm:p-6', hasRecent && 'lg:col-span-2')}>
               <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-2 p-1">
                 {([['photo', Camera, t('scanPhoto')], ['text', ClipboardType, t('scanType')]] as const).map(([m, Icon, label]) => (
                   <button key={m} onClick={() => setMode(m)}
@@ -313,9 +377,9 @@ export default function PrescriptionScanner() {
               </Button>
             </Card>
 
+            {hasRecent && recent.data && (
             <div className="flex flex-col gap-4">
-              <SafetyNote>{t('safetyNote')}</SafetyNote>
-              {recent.data && recent.data.length > 0 && (
+              {(
                 <Card className="p-5">
                   <h2 className="mb-3 font-bold">{t('recentScans')}</h2>
                   <ul className="flex flex-col gap-1">
@@ -334,6 +398,7 @@ export default function PrescriptionScanner() {
                 </Card>
               )}
             </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

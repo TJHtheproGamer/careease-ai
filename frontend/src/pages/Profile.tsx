@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
-import { Accessibility, ArrowRight, Droplet, FileHeart, HeartPulse, Moon, Pencil, Pill, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react'
+import { Accessibility, ArrowRight, Droplet, FileHeart, HeartPulse, Moon, Pencil, ShieldCheck, Sparkles, UserRound, Users } from 'lucide-react'
 import { SignOutButton } from '../components/AppShell'
-import { api, ApiError, formatTime } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { useAsync } from '../lib/useAsync'
 import { usePreferences } from '../context/Preferences'
 import { useRefreshStatus, useSystemStatus } from '../lib/SystemStatus'
@@ -31,7 +31,6 @@ export default function Profile() {
   const status = useSystemStatus()
   const refresh = useRefreshStatus()
   const profile = useAsync(api.profile)
-  const meds = useAsync(api.medications)
   const card = useAsync(() => api.emergencyView(prefs.language, prefs.language))
   const family = useAsync(() => api.caregiverView(prefs.language))
   const [name, setName] = useState('')
@@ -183,23 +182,6 @@ export default function Profile() {
               </dl>
               {healthSaved && <p className="mt-3 text-sm font-semibold text-ok">{u.saved}</p>}
             </>
-          )}
-        </Section>
-
-        {/* medicines */}
-        <Section icon={<Pill className="size-5" />} tone="tone-mint" title={u.medsTitle} link={{ to: '/medibridge/reminders', label: u.manage }} delay={0.05}>
-          {!meds.data ? <Skeleton className="h-20" /> : meds.data.length === 0 ? (
-            <EmptyState icon={<Pill className="size-6" />} title={u.noMeds} />
-          ) : (
-            <ul className="divide-y divide-line">
-              {meds.data.map((m) => (
-                <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
-                  <span className="font-bold">{m.name}</span>
-                  {m.dosage && <span className="text-sm text-muted">{m.dosage}</span>}
-                  <span className="ml-auto text-sm font-semibold text-muted">{m.reminders.map((r) => formatTime(r.time)).join(' · ')}</span>
-                </li>
-              ))}
-            </ul>
           )}
         </Section>
 

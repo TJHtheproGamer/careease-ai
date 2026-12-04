@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import clsx from 'clsx'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Loader2, Search, Sparkles, Volume2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Loader2, Mic, Search, Sparkles, Square, Volume2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { usePreferences } from '../context/Preferences'
 import { api, ApiError, type Lang, type Term, type TermLookup } from '../lib/api'
 import { speak } from '../lib/speech'
+import { listen } from '../lib/recognition'
 import { Button, CareNote, ErrorNote } from '../components/ui'
 import { useNoAiKey } from '../lib/SystemStatus'
 import { Orb } from '../components/Orb'
@@ -62,11 +64,11 @@ const artFor = (term: string) => {
   return { icon: icons?.main ?? 'health-literacy', hue: HUE[term] ?? '#0e7c6b' }
 }
 
-const TEXT: Record<Lang, { title: string; tagline: string; pick: string; means: string; placeholder: string; again: string; pictures: string }> = {
-  en: { title: 'Term simplifier', tagline: 'Big medical words, made small and simple.', pick: 'Tap a word', means: 'means', placeholder: 'Type a word, e.g. kencing manis', again: 'Pick another word', pictures: 'In pictures' },
-  ms: { title: 'Penerang istilah', tagline: 'Istilah perubatan yang sukar, dijadikan mudah.', pick: 'Tekan satu perkataan', means: 'bermaksud', placeholder: 'Taip perkataan, cth. kencing manis', again: 'Pilih perkataan lain', pictures: 'Dalam gambar' },
-  zh: { title: '术语解释', tagline: '难懂的医学用语，变得简单易懂。', pick: '点一个词', means: '意思是', placeholder: '输入词语，例如 高血压', again: '再选一个词', pictures: '看图了解' },
-  ta: { title: 'சொல் விளக்கி', tagline: 'கடினமான மருத்துவச் சொற்கள், எளிமையாக.', pick: 'ஒரு சொல்லைத் தட்டவும்', means: 'என்றால்', placeholder: 'சொல்லைத் தட்டச்சு செய்யுங்கள், எ.கா. நீரிழிவு', again: 'வேறு சொல்லைத் தேர்ந்தெடு', pictures: 'படங்களில்' },
+const TEXT: Record<Lang, { title: string; tagline: string; pick: string; means: string; placeholder: string; again: string; pictures: string; speak: string; listening: string }> = {
+  en: { title: 'Term simplifier', tagline: 'Big medical words, made small and simple.', pick: 'Tap a word', means: 'means', placeholder: 'Type a word, e.g. kencing manis', again: 'Pick another word', pictures: 'In pictures', speak: 'Say the word', listening: 'Listening… say the word' },
+  ms: { title: 'Penerang istilah', tagline: 'Istilah perubatan yang sukar, dijadikan mudah.', pick: 'Tekan satu perkataan', means: 'bermaksud', placeholder: 'Taip perkataan, cth. kencing manis', again: 'Pilih perkataan lain', pictures: 'Dalam gambar', speak: 'Sebut perkataan', listening: 'Sedang mendengar… sebut perkataan' },
+  zh: { title: '术语解释', tagline: '难懂的医学用语，变得简单易懂。', pick: '点一个词', means: '意思是', placeholder: '输入词语，例如 高血压', again: '再选一个词', pictures: '看图了解', speak: '说出这个词', listening: '正在听…请说出这个词' },
+  ta: { title: 'சொல் விளக்கி', tagline: 'கடினமான மருத்துவச் சொற்கள், எளிமையாக.', pick: 'ஒரு சொல்லைத் தட்டவும்', means: 'என்றால்', placeholder: 'சொல்லைத் தட்டச்சு செய்யுங்கள், எ.கா. நீரிழிவு', again: 'வேறு சொல்லைத் தேர்ந்தெடு', pictures: 'படங்களில்', speak: 'சொல்லைச் சொல்லுங்கள்', listening: 'கேட்கிறேன்… சொல்லைச் சொல்லுங்கள்' },
 }
 
 /** Term simplifier: type a medical word or tap a picture; Java explains each term it knows in plain words. */
@@ -80,6 +82,18 @@ export default function TermSimplifier() {
   const [result, setResult] = useState<TermLookup | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // voice: say the word instead of typing it; Java explains it as soon as you stop talking
+  const [listening, setListening] = useState(false)
+  const stopRef = useRef<() => void>(() => {})
+  useEffect(() => () => stopRef.current(), [])
+  const toggleVoice = () => {
+    if (listening) { stopRef.current(); return }
+    setError(null)
+    setListening(true)
+    stopRef.current = listen(prefs.language, setText,
+      (said) => { setListening(false); if (said.trim()) explain(said) },
+      (err) => { setListening(false); setError(err === 'unsupported' ? t('speechUnsupported') : err) })
+  }
 
   useEffect(() => {
     api.glossary(prefs.language).then(setGlossary).catch(() => {})
@@ -123,8 +137,13 @@ export default function TermSimplifier() {
             <p className="mt-1 text-center text-white/85 sm:text-left sm:text-lg">{x.tagline}</p>
             <form className="mt-4 flex gap-2 rounded-2xl bg-white p-1.5 shadow-lift" onSubmit={(e) => { e.preventDefault(); explain() }}>
               <Search className="ml-2 size-5 shrink-0 self-center text-muted" aria-hidden />
-              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label={x.title} placeholder={x.placeholder}
+              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label={x.title} placeholder={listening ? x.listening : x.placeholder}
                 className="min-h-11 min-w-0 flex-1 bg-transparent px-1 text-base text-[#14213d] outline-none placeholder:text-slate-400" />
+              <button type="button" onClick={toggleVoice} aria-label={listening ? x.listening : x.speak} title={listening ? x.listening : x.speak}
+                className={clsx('relative grid size-11 shrink-0 place-items-center rounded-xl text-white transition-colors', listening ? 'bg-danger' : 'bg-accent')}>
+                {listening && <span className="absolute inset-0 animate-ping rounded-xl bg-danger/40" aria-hidden />}
+                {listening ? <Square className="relative size-5" aria-hidden /> : <Mic className="relative size-5" aria-hidden />}
+              </button>
               <Button type="submit" loading={loading} disabled={!text.trim()}>{t('mtExplain')}</Button>
             </form>
           </div>
