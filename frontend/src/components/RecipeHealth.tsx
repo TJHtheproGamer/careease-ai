@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Activity, Flame, Info, Pill, Utensils, Wheat } from 'lucide-react'
+import { Flame, Info, Pill, Utensils, Wheat } from 'lucide-react'
 import type { Lang, Recipe } from '../lib/api'
 
 const HT: Record<Lang, {
@@ -80,8 +80,8 @@ export function RecipeHealth({ recipe: r, lang }: { recipe: Recipe; lang: Lang }
   const tile = 'rounded-2xl bg-surface-2/70 p-3 text-center'
   return (
     <section className="mt-5" aria-labelledby={`health-${r.key}`}>
-      <h3 id={`health-${r.key}`} className="mb-2 flex items-center gap-2 text-lg font-bold">
-        <Activity className="size-5 text-brand" aria-hidden /> {x.title} <span className="text-sm font-semibold text-muted">· {x.perServing}</span>
+      <h3 id={`health-${r.key}`} className="mb-2 flex flex-wrap items-center gap-2 text-xl font-extrabold">
+        <span aria-hidden>❤️</span> {x.title} <span className="text-sm font-semibold text-muted">· {x.perServing}</span>
       </h3>
 
       {r.medicineNotes.map((m) => (
@@ -93,23 +93,26 @@ export function RecipeHealth({ recipe: r, lang }: { recipe: Recipe; lang: Lang }
       {/* the three things that matter most, big and plain */}
       <div className="grid grid-cols-3 gap-2">
         <div className={tile}>
-          <p className="text-2xl font-extrabold tabular-nums">{n.kcal}</p>
+          <p className="text-3xl leading-none" aria-hidden>🔥</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{n.kcal}</p>
           <p className="text-sm font-semibold text-muted">kcal</p>
         </div>
         <div className={tile}>
-          <p className="text-2xl font-extrabold tabular-nums">{fmt(n.carbPortions)}</p>
+          <p className="text-3xl leading-none" aria-hidden>🍚</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums">{fmt(n.carbPortions)}</p>
           <p className="text-sm font-semibold leading-tight text-muted">{x.portions('').trim()}</p>
         </div>
         <div className={tile}>
-          <p className="mx-auto mt-1 size-5 rounded-full" style={{ background: saltColor }} aria-hidden />
-          <p className="mt-1.5 text-sm font-extrabold leading-tight" style={{ color: saltColor }}>{x.level[n.saltLevel]}</p>
+          <p className="text-3xl leading-none" aria-hidden>🧂</p>
+          <p className="mx-auto mt-2 size-4 rounded-full" style={{ background: saltColor }} aria-hidden />
+          <p className="mt-1 text-base font-extrabold leading-tight" style={{ color: saltColor }}>{x.level[n.saltLevel]}</p>
         </div>
       </div>
 
       {r.plate && (
         <p className={clsx('mt-2 flex items-center gap-3 rounded-2xl p-2.5 font-semibold', r.plate.tip === 'BALANCED' ? 'bg-ok-soft text-ok' : 'bg-brand-soft text-brand')}>
-          <PlatePie grain={r.plate.grain} protein={r.plate.protein} veg={r.plate.vegFruit} size={44} />
-          <span>{r.plate.tipText}</span>
+          <PlatePie grain={r.plate.grain} protein={r.plate.protein} veg={r.plate.vegFruit} size={56} />
+          <span className="text-lg leading-snug">{r.plate.tipText}</span>
         </p>
       )}
 

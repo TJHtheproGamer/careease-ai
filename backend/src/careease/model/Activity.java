@@ -17,6 +17,7 @@ public class Activity {
     public static final String CARE = "CARE";
     public static final String REPORT = "REPORT";
     public static final String FOOD = "FOOD";
+    public static final String BRAIN = "BRAIN";
 
     private final int id;
     private final String type;

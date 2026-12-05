@@ -45,7 +45,18 @@ import careease.store.KeepsakeBox;
 import careease.garden.*;
 import careease.exception.NotEnoughResourcesException;
 import careease.store.RehabLog;
+import careease.store.BrainLog;
+import careease.brain.BrainGame;
+import careease.brain.BrainGames;
+import careease.brain.BrainScore;
+import careease.brain.BrainSession;
+import careease.brain.Dice;
 import careease.store.MealPlan;
+import careease.store.MealCheckLog;
+import careease.food.MealCheck;
+import careease.food.MealFoods;
+import careease.food.SavedMeal;
+import careease.exception.NoFoodFoundException;
 import careease.food.MealPlanner;
 import careease.food.MealSlots;
 import careease.food.Recipe;
@@ -98,7 +109,11 @@ public class CareEaseSystem {
     private final TranslationService translator;
     private final ConsultationSummarizer summarizer = new ConsultationSummarizer();
     private final RehabLog rehabLog;
+    private final BrainLog brainLog;
+    // the brain game being played (kept in memory until its last question is answered)
+    private BrainSession activeBrain;
     private final MealPlan mealPlan;
+    private final MealCheckLog mealChecks;
     private final GardenJournal journal;
     private final GardenPlot plot;
     private final KeepsakeBox keepsakes;
@@ -132,7 +147,9 @@ public class CareEaseSystem {
         consultations = new ConsultationBook(dataFolder);
         translator = new TranslationService(ai);
         rehabLog = new RehabLog(dataFolder);
+        brainLog = new BrainLog(dataFolder);
         mealPlan = new MealPlan(dataFolder);
+        mealChecks = new MealCheckLog(dataFolder);
         journal = new GardenJournal(dataFolder);
         plot = new GardenPlot(dataFolder);
         keepsakes = new KeepsakeBox(dataFolder);
@@ -173,7 +190,9 @@ public class CareEaseSystem {
         prescriptions.load();
         consultations.load();
         rehabLog.load();
+        brainLog.load();
         mealPlan.load();
+        mealChecks.load();
         journal.load();
         loadCareData();
         loadGardenData();
@@ -221,7 +240,9 @@ public class CareEaseSystem {
         prescriptions.save();
         consultations.save();
         rehabLog.save();
+        brainLog.save();
         mealPlan.save();
+        mealChecks.save();
         journal.save();
         plot.save();
         keepsakes.save();
@@ -867,6 +888,90 @@ public class CareEaseSystem {
         record(Activity.REHAB, c.getExercise().name(0) + ": " + c.getReps() + " reps"
                 + ("SIMULATED".equals(activeRehabSource) ? " (simulated demo)" : ""));
         return s;
+    }
+
+    // ================================================================ Meal check (Healthy Kitchen)
+
+    public MealCheckLog getMealChecks() {
+        return mealChecks;
+    }
+
+    /**
+     * Asks the AI which foods it sees in a meal photo. The AI may only answer with the meal check's own food keys;
+     * Java reads those keys and does every health rule itself. Returns the foods found, for the person to confirm.
+     */
+    public MealCheck identifyMeal(String dataUrl) throws CareEaseException {
+        String[] img = checkImage(dataUrl);
+        String answer = ai.askImage("meal-photo",
+                "Look at this photo of a meal. Which of these foods and drinks can you clearly see? Answer ONLY with keys "
+                        + "from this list, separated by commas, at most 8. Do not guess hidden food. If you see no food, answer NONE.\n"
+                        + MealFoods.keyListForAi(),
+                img[0], img[1]);
+        try {
+            return MealCheck.parse(answer);
+        } catch (InvalidInputException e) {
+            throw new NoFoodFoundException("No food was found in the photo. Please pick the foods instead.");
+        }
+    }
+
+    /** Checks a meal (food keys), saves it to meal_checks.txt and returns the check. */
+    public MealCheck checkMeal(String keys) throws CareEaseException {
+        MealCheck m = MealCheck.parse(keys);
+        mealChecks.add(new SavedMeal(mealChecks.newId(), LocalDateTime.now().withNano(0), m.keys(), m.stars()));
+        mealChecks.save();
+        record(Activity.FOOD, "Checked a meal: " + m.stars() + "/5 stars");
+        return m;
+    }
+
+    public void deleteMealCheck(int id) throws CareEaseException {
+        if (!mealChecks.remove(id)) {
+            throw new NotFoundException("Meal " + id + " was not found.");
+        }
+        mealChecks.save();
+    }
+
+    // ================================================================ Brain games
+
+    public BrainLog getBrainLog() {
+        return brainLog;
+    }
+
+    public BrainSession getActiveBrain() {
+        return activeBrain;
+    }
+
+    /** Starts a new brain game at the level its last score suggests (or the level asked for, 1 to 3). */
+    public BrainSession startBrain(String gameKey, int level, Dice dice) throws CareEaseException {
+        BrainGame game = BrainGames.byKey(gameKey);
+        if (game == null) {
+            throw new NotFoundException("Unknown brain game: " + gameKey);
+        }
+        int lv = level >= BrainGame.MIN_LEVEL && level <= BrainGame.MAX_LEVEL ? level : brainLog.suggestedLevel(gameKey);
+        activeBrain = new BrainSession(game, lv, dice, LocalDateTime.now().withNano(0));
+        return activeBrain;
+    }
+
+    /**
+     * Checks one answer. After the last question the score is saved to brain_games.txt and returned;
+     * before that it returns null.
+     */
+    public BrainScore answerBrain(int choice) throws CareEaseException {
+        if (activeBrain == null) {
+            throw new NotFoundException("No brain game is running.");
+        }
+        activeBrain.answer(choice);
+        if (!activeBrain.isFinished()) {
+            return null;
+        }
+        BrainSession b = activeBrain;
+        activeBrain = null;
+        int seconds = (int) java.time.Duration.between(b.getStartedAt(), LocalDateTime.now()).getSeconds();
+        BrainScore score = new BrainScore(brainLog.newId(), b.getGame().key(), b.getLevel(), b.getStartedAt(), seconds,
+                b.getCorrect(), b.getTotal());
+        brainLog.add(score);
+        brainLog.save();
+        record(Activity.BRAIN, b.getGame().name(0) + ": " + b.getCorrect() + "/" + b.getTotal());
+        return score;
     }
 
     // ================================================================ MindGarden

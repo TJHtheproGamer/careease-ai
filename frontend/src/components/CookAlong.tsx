@@ -6,6 +6,7 @@ import type { Lang, Recipe } from '../lib/api'
 import { speak, speechSupported, stopSpeaking } from '../lib/speech'
 import { Orb } from './Orb'
 import { Photo } from './Photo'
+import { ingredientEmoji, minutesIn, stepEmoji } from '../lib/foodEmoji'
 
 const CT: Record<Lang, {
   getReady: string; stepOf: (a: number, b: number) => string; next: string; back: string; done: string; cooked: string
@@ -35,13 +36,6 @@ const CT: Record<Lang, {
 }
 
 const VOICE_KEY = 'careease.cookVoice'
-
-/** "Simmer for 10 minutes" → 10, in each language the recipe book is written in (only the first time in a step). */
-function minutesIn(step: string): number | null {
-  const m = step.match(/(\d{1,3})\s*(?:minutes?|minit|分钟|நிமிட)/i)
-  const n = m ? Number(m[1]) : NaN
-  return n >= 1 && n <= 180 ? n : null
-}
 
 /** A short, gentle three-note chime and a buzz, so a timer is noticed from across the kitchen. */
 function chime() {
@@ -203,6 +197,7 @@ export function CookAlong({ recipe: r, lang, hue, onClose, onCooked }: {
                           <span className={clsx('grid size-9 shrink-0 place-items-center rounded-full border-2', on ? 'border-ok bg-ok text-white' : 'border-muted/50')}>
                             {on && <Check className="size-6" aria-hidden />}
                           </span>
+                          <span className={clsx('text-3xl leading-none', on && 'opacity-50')} aria-hidden>{ingredientEmoji(g.key)}</span>
                           <span className={clsx('flex-1 font-semibold', on && 'text-muted line-through')}>{g.name}</span>
                           <b className="shrink-0 tabular-nums">{g.amount} {g.unit}</b>
                         </button>
@@ -213,7 +208,10 @@ export function CookAlong({ recipe: r, lang, hue, onClose, onCooked }: {
               </>
             ) : step <= total ? (
               <>
-                <p className="text-lg font-extrabold uppercase tracking-wide" style={{ color: hue }}>{x.stepOf(step, total)}</p>
+                <div className="flex items-center gap-4">
+                  <span className="grid size-20 shrink-0 place-items-center rounded-3xl text-5xl shadow-card sm:size-24 sm:text-6xl" style={{ background: hue + '22' }} aria-hidden>{stepEmoji(r.steps[step - 1])}</span>
+                  <p className="text-lg font-extrabold uppercase tracking-wide" style={{ color: hue }}>{x.stepOf(step, total)}</p>
+                </div>
                 <p className="mt-3 text-[1.75rem] font-semibold leading-snug sm:text-4xl sm:leading-tight">{r.steps[step - 1]}</p>
                 {minutes && !timer && (
                   <button type="button" onClick={() => setTimer({ minutes, id: Date.now() })}

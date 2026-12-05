@@ -11,6 +11,7 @@ import careease.exception.CareEaseException;
 import careease.exception.InvalidInputException;
 import careease.exception.NotFoundException;
 import careease.garden.*;
+import careease.brain.*;
 import careease.store.GardenPlot;
 import careease.exception.NotEnoughResourcesException;
 import careease.rehab.MarchingKneeLift;
@@ -57,6 +58,8 @@ public class SelfTest {
         impactTests();
         accountTests();
         elderTests();
+        brainTests();
+        mealTests();
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -1286,6 +1289,183 @@ public class SelfTest {
         again.load();
         check("report: reloaded from lab_reports.txt and read again", again.getLabReports().size() == 1
                 && again.getLabReports().newest(0).getOutsideCount() == 4);
+    }
+
+    /** Brain games: every question has its right answer among the choices, answers are checked, scores saved. */
+    private static void brainTests() throws Exception {
+        Dice dice = new Dice(42);
+        boolean allValid = true;
+        for (int g = 0; g < BrainGames.size(); g++) {
+            BrainGame game = BrainGames.get(g);
+            for (int level = 1; level <= 3; level++) {
+                for (int n = 0; n < 200; n++) {
+                    BrainRound r = game.makeRound(level, dice);
+                    String[] c = r.getChoices();
+                    boolean distinct = true;
+                    for (int i = 0; i < c.length; i++) {
+                        for (int k = i + 1; k < c.length; k++) {
+                            distinct &= !c[i].equals(c[k]);
+                        }
+                    }
+                    allValid &= distinct && r.getAnswer() >= 0 && r.getAnswer() < c.length;
+                    if (r.getKind().equals("COUNT")) {
+                        int count = 0;
+                        for (String pic : r.getPictures()) {
+                            count += pic.equals(r.getTarget()) ? 1 : 0;
+                        }
+                        allValid &= c[r.getAnswer()].equals(String.valueOf(count));
+                    } else if (r.getKind().equals("REMEMBER")) {
+                        int seen = 0;
+                        for (String ch : c) {
+                            seen += Pictures.contains(r.getPictures(), ch) ? 1 : 0;
+                        }
+                        allValid &= seen == 1 && Pictures.contains(r.getPictures(), c[r.getAnswer()]);
+                    } else if (r.getKind().equals("NEXT")) {
+                        String[] row = r.getPictures();
+                        allValid &= row.length >= 4 && Pictures.contains(c, c[r.getAnswer()]);
+                    } else if (r.getKind().equals("ODD")) {
+                        // the right answer is the only picture whose group differs from all others
+                        int odd = 0;
+                        for (int i = 0; i < c.length; i++) {
+                            int same = 0;
+                            for (String[] grp : Pictures.GROUPS) {
+                                if (Pictures.contains(grp, c[i])) {
+                                    for (String other : c) {
+                                        same += Pictures.contains(grp, other) ? 1 : 0;
+                                    }
+                                }
+                            }
+                            if (same == 1) {
+                                odd++;
+                                allValid &= i == r.getAnswer();
+                            }
+                        }
+                        allValid &= odd == 1;
+                    }
+                }
+            }
+        }
+        boolean noPig = true;
+        for (String[] grp : Pictures.GROUPS) {
+            for (String pic : grp) {
+                noPig &= !pic.equals("\uD83D\uDC37") && !pic.equals("\uD83D\uDC16") && !pic.equals("\uD83D\uDC3D") && !pic.equals("\uD83D\uDC17");
+            }
+        }
+        check("brain games: no pig pictures", noPig);
+        check("brain games: 2400 questions all fair (right answer present, choices different)", allValid);
+        check("brain games: harder levels show more pictures",
+                new OddOneOut().makeRound(3, dice).getChoices().length > new OddOneOut().makeRound(1, dice).getChoices().length
+                        && new RememberPictures().makeRound(3, dice).getPictures().length > new RememberPictures().makeRound(1, dice).getPictures().length);
+
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-brain-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        s.load();
+        check("brain: a new game starts easy", s.getBrainLog().suggestedLevel("ODD") == 1);
+        try {
+            s.startBrain("CHESS", 0, dice);
+            check("brain: unknown game is rejected", false);
+        } catch (NotFoundException e) {
+            check("brain: unknown game is rejected", true);
+        }
+        try {
+            s.answerBrain(0);
+            check("brain: answering with no game running is rejected", false);
+        } catch (NotFoundException e) {
+            check("brain: answering with no game running is rejected", true);
+        }
+        BrainSession b = s.startBrain("ODD", 0, dice);
+        expectInvalid("brain: a choice that is not on screen is rejected", () -> s.answerBrain(99));
+        BrainScore score = null;
+        for (int i = 0; i < b.getTotal(); i++) {
+            score = s.answerBrain(b.currentRound().getAnswer()); // always right
+        }
+        check("brain: five right answers give 5/5 and 3 stars", score != null && score.getCorrect() == 5 && score.stars() == 3);
+        check("brain: all right moves up a level", s.getBrainLog().suggestedLevel("ODD") == 2);
+        BrainSession wrong = s.startBrain("ODD", 0, dice);
+        check("brain: next game starts at the suggested level", wrong.getLevel() == 2);
+        for (int i = 0; i < wrong.getTotal(); i++) {
+            s.answerBrain((wrong.currentRound().getAnswer() + 1) % wrong.currentRound().getChoices().length); // always wrong
+        }
+        check("brain: all wrong moves back down a level", s.getBrainLog().suggestedLevel("ODD") == 1);
+        check("brain: played today counts and streak is 1",
+                s.getBrainLog().countOn(java.time.LocalDate.now()) == 2 && s.getBrainLog().streak(java.time.LocalDate.now()) == 1);
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        again.load();
+        check("brain: scores are saved and read back from brain_games.txt",
+                again.getBrainLog().size() == 2 && again.getBrainLog().bestStars("ODD") == 3);
+    }
+
+    private static void mealTests() throws Exception {
+        careease.food.MealCheck good = careease.food.MealCheck.parse("BROWN_RICE, FISH, VEGETABLES, LEAFY_GREENS, FRUIT, WATER");
+        check("meal: half-veg plate with fish, brown rice, fruit and water gets 5 stars", good.stars() == 5);
+        check("meal: a great plate gets no tips", good.notes(false).length == 0 && good.notes(true).length >= 3);
+        careease.food.MealCheck poor = careease.food.MealCheck.parse("FRIED_RICE,FRIED_CHICKEN,SOFT_DRINK,CRACKERS");
+        check("meal: fried rice, fried chicken and a soft drink gets 1 star", poor.stars() == 1);
+        careease.food.MealNote[] tips = poor.notes(false);
+        check("meal: at most 3 tips, and adding vegetables comes first",
+                tips.length == 3 && tips[0].key().equals("ADD_VEG"));
+        int[] pc = careease.food.MealCheck.parse("RICE,CHICKEN,VEGETABLES,FRUIT").platePercents();
+        check("meal: plate shares add up to 100", pc[0] + pc[1] + pc[2] == 100 && pc[2] == 50);
+        check("meal: unknown words and repeats are dropped",
+                careease.food.MealCheck.parse("rice? RICE, PIZZA, RICE, EGG").size() == 2);
+        expectInvalid("meal: no foods is rejected", () -> careease.food.MealCheck.parse("NONE"));
+        boolean named = true;
+        for (int i = 0; i < careease.food.MealFoods.size(); i++) {
+            careease.food.MealFood f = careease.food.MealFoods.get(i);
+            for (int l = 0; l < 4; l++) {
+                named &= f.name(l) != null && !f.name(l).isBlank();
+            }
+        }
+        check("meal: every food has a name in all 4 languages", named);
+        careease.food.MealCheck heavy = careease.food.MealCheck.parse("FRIED_NOODLES,FRIED_CHICKEN,SOFT_DRINK");
+        careease.food.MealMeasure salt = careease.food.MealMeasures.byKey("SALT");
+        careease.food.MealMeasure sugar = careease.food.MealMeasures.byKey("SUGAR");
+        careease.food.MealMeasure oil = careease.food.MealMeasures.byKey("OIL");
+        check("meal health: fried noodles, fried chicken and a soft drink is salty, sweet and oily",
+                salt.value(heavy) == 109 && salt.level(heavy).equals("HIGH") && salt.bar(heavy) == 100
+                        && sugar.value(heavy) == 10 && sugar.level(heavy).equals("HIGH")
+                        && oil.value(heavy) == 2 && oil.level(heavy).equals("HIGH"));
+        careease.food.MealCheck light = careease.food.MealCheck.parse("BROWN_RICE,FISH,LEAFY_GREENS,FRUIT,WATER");
+        boolean allGood = true;
+        for (int i = 0; i < careease.food.MealMeasures.size(); i++) {
+            allGood &= careease.food.MealMeasures.get(i).level(light).equals("GOOD");
+        }
+        check("meal health: brown rice, fish, greens, fruit and water is good on all 6 measures", allGood);
+        check("meal health: water alone has no energy and is LOW", careease.food.MealMeasures.byKey("ENERGY")
+                .level(careease.food.MealCheck.parse("WATER")).equals("LOW"));
+        boolean portions = true;
+        for (int i = 0; i < careease.food.MealFoods.size(); i++) {
+            careease.food.MealFood f = careease.food.MealFoods.get(i);
+            portions &= f.amount(careease.food.MealFood.KCAL) >= 0 && f.amount(careease.food.MealFood.SODIUM) >= 0
+                    && (!f.isSugary() || f.amount(careease.food.MealFood.SUGAR) > 0);
+        }
+        check("meal health: every food has portion numbers and sweet foods have sugar", portions);
+
+        File dir = new File(System.getProperty("java.io.tmpdir"), "careease-meal-" + System.nanoTime());
+        dir.mkdirs();
+        CareEaseSystem s = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        s.load();
+        try {
+            s.identifyMeal("data:image/png;base64,iVBORw0KGgo=");
+            check("meal: photo check without AI says so", false);
+        } catch (CareEaseException e) {
+            check("meal: photo check without AI says so", true);
+        }
+        s.checkMeal("RICE,CHICKEN,VEGETABLES");
+        s.checkMeal("FRIED_NOODLES,SWEET_DRINK");
+        CareEaseSystem again = new CareEaseSystem(dir.getPath(), dir.getPath() + "/no-config.txt", false);
+        again.load();
+        check("meal: checks are saved to meal_checks.txt, newest first",
+                again.getMealChecks().size() == 2 && again.getMealChecks().newest(0).getKeys().contains("FRIED_NOODLES"));
+        again.deleteMealCheck(again.getMealChecks().newest(0).getId());
+        check("meal: a check can be deleted", again.getMealChecks().size() == 1);
+        try {
+            again.deleteMealCheck(999);
+            check("meal: deleting a missing check is rejected", false);
+        } catch (NotFoundException e) {
+            check("meal: deleting a missing check is rejected", true);
+        }
     }
 
     private interface Action {

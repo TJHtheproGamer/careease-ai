@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { motion } from 'framer-motion'
 import clsx from 'clsx'
-import { ArrowRight, Bell, ChefHat, FileText, Dumbbell, Flower2, Pill, ScanLine, Stethoscope } from 'lucide-react'
+import { ArrowRight, Bell, ChefHat, FileText, Dumbbell, Brain, Pill, ScanLine, Stethoscope } from 'lucide-react'
 import { CARE_TEXT } from '../i18n/care'
 import { REPORT_TEXT } from '../i18n/report'
 import type { ReactNode } from 'react'
@@ -84,11 +84,18 @@ export function MediBridgeHub() {
   )
 }
 
+const BRAIN_TILE = {
+  en: ['Brain games', 'Picture games for memory, focus and thinking.'],
+  ms: ['Permainan minda', 'Permainan gambar untuk ingatan, tumpuan dan berfikir.'],
+  zh: ['健脑游戏', '锻炼记忆、专注和思考的图片游戏。'],
+  ta: ['மூளை விளையாட்டுகள்', 'நினைவு, கவனம், சிந்தனைக்கான பட விளையாட்டுகள்.'],
+} as const
+
 const KITCHEN_TILE = {
-  en: ['Healthy Kitchen', 'Easy recipes with less salt and sugar, a week plan and a shopping list.'],
-  ms: ['Dapur Sihat', 'Resipi mudah kurang garam dan gula, pelan seminggu dan senarai belian.'],
-  zh: ['健康厨房', '少盐少糖的简单食谱、一周菜单和购物清单。'],
-  ta: ['ஆரோக்கிய சமையலறை', 'குறைந்த உப்பு, சர்க்கரையுடன் எளிய சமையல், வாரத் திட்டம், வாங்கும் பட்டியல்.'],
+  en: ['Healthy Kitchen', 'Check your meal and cook healthy.'],
+  ms: ['Dapur Sihat', 'Semak makanan dan masak sihat.'],
+  zh: ['健康厨房', '检查餐食，健康烹饪。'],
+  ta: ['ஆரோக்கிய சமையலறை', 'உணவைச் சோதித்து, ஆரோக்கியமாகச் சமையுங்கள்.'],
 } as const
 
 export function MindMotionHub() {
@@ -99,7 +106,7 @@ export function MindMotionHub() {
       <h1 className="sr-only">{t('modMindMotionTitle')}</h1>
       <PictureTiles tiles={[
         { to: '/mind-motion/rehab', title: 'RehabVision', desc: t('rehabTileDesc'), icon: Dumbbell, colour: '#2563eb' },
-        { to: '/mind-motion/garden', title: 'MindGarden', desc: t('gardenTileDesc'), icon: Flower2, colour: '#db2777' },
+        { to: '/mind-motion/brain', title: BRAIN_TILE[prefs.language][0], desc: BRAIN_TILE[prefs.language][1], icon: Brain, colour: '#7c3aed' },
         { to: '/mind-motion/kitchen', title: kitchen[0], desc: kitchen[1], icon: ChefHat, colour: '#d97706' },
       ]} />
     </>

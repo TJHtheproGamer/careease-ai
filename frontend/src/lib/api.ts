@@ -36,7 +36,7 @@ export interface Medication {
   reminders: Reminder[]
 }
 
-export type ActivityType = 'MEDICATION' | 'PRESCRIPTION' | 'TRANSLATION' | 'REHAB' | 'WELLBEING' | 'ACCESSIBILITY' | 'ASSISTANT' | 'CARE' | 'REPORT' | 'FOOD'
+export type ActivityType = 'MEDICATION' | 'PRESCRIPTION' | 'TRANSLATION' | 'REHAB' | 'WELLBEING' | 'ACCESSIBILITY' | 'ASSISTANT' | 'CARE' | 'REPORT' | 'FOOD' | 'BRAIN'
 
 export interface Activity { id: number; type: ActivityType; title: string; occurredAt: string }
 
@@ -308,6 +308,10 @@ export const api = {
   autoPlanMeals: () => request<MealPlanView>('/food/plan/auto', 'POST', {}),
   shoppingList: (lang: Lang, people: number) => request<ShoppingListView>(`/food/shopping?lang=${lang}&people=${people}`),
   cooked: (recipe: string) => request<{ cookedThisWeek: number }>('/food/cooked', 'POST', { recipe }),
+  mealFoods: (lang: Lang) => request<MealHome>(`/food/meals?lang=${lang}`),
+  mealPhoto: (image: string) => request<{ ai: boolean; foods: string[] }>('/food/meal/photo', 'POST', { image }),
+  checkMeal: (foods: string[], lang: Lang) => request<MealResult>('/food/meal', 'POST', { foods: foods.join(','), lang }),
+  deleteMealCheck: (id: number, lang: Lang) => request<MealHome>(`/food/meals/${id}?lang=${lang}`, 'DELETE'),
   pushKey: () => request<PushStatus>('/push/key'),
   pushSubscribe: (sub: { endpoint: string; p256dh: string; auth: string; zone: string }, lang: Lang) =>
     request<PushStatus>(`/push/subscribe?lang=${lang}`, 'POST', sub),
@@ -383,6 +387,9 @@ export const api = {
   rehabFrame: (p: string, t: number, lang: Lang) => request<RepState>('/rehab/frame', 'POST', { p, t: Math.round(t), lang }),
   finishRehab: (lang: Lang) => request<RehabSessionRecord | null>('/rehab/finish', 'POST', { lang }),
 
+  brainGames: (lang: Lang) => request<BrainHome>(`/brain?lang=${lang}`),
+  startBrain: (game: string, lang: Lang) => request<BrainPlay>('/brain/start', 'POST', { game, lang }),
+  answerBrain: (choice: number, lang: Lang) => request<BrainAnswer>('/brain/answer', 'POST', { choice, lang }),
   garden: (lang: Lang, hour: number) => request<GardenState>(`/garden?lang=${lang}&hour=${hour}`),
   gardenCheckIn: (emotion: Emotion, note: string, lang: Lang) => request<GardenState>('/garden/checkin', 'POST', { emotion, note, lang }),
   gardenBreathe: (inhale: number, exhale: number, cycles: number, lang: Lang) =>
@@ -447,6 +454,22 @@ export interface RehabSessionRecord {
   id: number; exercise: string; exerciseName: string; startedAt: string; seconds: number; reps: number
   targetReps: number; fastReps: number; partialReps: number; bestAngle: number | null; source: 'CAMERA' | 'SIMULATED'
   goodFormPercent: number | null
+}
+export type MealPart = 'GRAIN' | 'PROTEIN' | 'VEG' | 'FRUIT' | 'DRINK' | 'EXTRA'
+export interface MealFood { key: string; picture: string; name: string; part: MealPart; fried: boolean; salty: boolean; sugary: boolean; wholeGrain: boolean; kcal: number }
+export interface SavedMealCheck { id: number; time: string; stars: number; pictures: string[] }
+export interface MealHome { catalog: MealFood[]; history: SavedMealCheck[] }
+export type MealMeasureKey = 'ENERGY' | 'SALT' | 'SUGAR' | 'PROTEIN' | 'FIBRE' | 'OIL'
+export interface MealMeasureView { key: MealMeasureKey; picture: string; value: number; unit: string; level: 'GOOD' | 'OK' | 'HIGH' | 'LOW'; bar: number; detail: string }
+export interface MealNoteView { key: string; picture: string; text: string }
+export interface MealResult { stars: number; plate: { grain: number; protein: number; vegFruit: number }; foods: MealFood[]; health: MealMeasureView[]; good: MealNoteView[]; tips: MealNoteView[] }
+export interface BrainGameInfo { key: 'REMEMBER' | 'ODD' | 'COUNT' | 'NEXT'; name: string; skill: string; level: number; best: number; lastStars: number }
+export interface BrainHome { gamesToday: number; streak: number; games: BrainGameInfo[] }
+export interface BrainRound { kind: 'REMEMBER' | 'ODD' | 'COUNT' | 'NEXT'; target: string; showSeconds: number; pictures: string[]; choices: string[] }
+export interface BrainPlay { game: string; name: string; level: number; index: number; total: number; correct: number; round: BrainRound }
+export interface BrainAnswer {
+  correct: boolean; answer: number; finished: boolean; next?: BrainPlay
+  score?: { id: number; game: string; level: number; correct: number; total: number; stars: number }; nextLevel?: number
 }
 export interface RehabHistory { thisWeek: number; weeklyGoal: number; sessions: RehabSessionRecord[] }
 

@@ -27,6 +27,12 @@ import careease.rx.Prescription;
 import careease.store.ConsultationBook;
 import careease.store.RehabLog;
 import careease.garden.Garden;
+import careease.brain.BrainGame;
+import careease.brain.BrainGames;
+import careease.brain.BrainScore;
+import careease.brain.BrainSession;
+import careease.brain.Dice;
+import careease.store.BrainLog;
 import careease.garden.GardenEvent;
 import careease.garden.ThoughtReflector;
 import careease.model.Activity;
@@ -289,6 +295,8 @@ public class WebServer {
                 return consultations(seg, get, post, delete, p, lang);
             case "rehab":
                 return rehab(seg, post, p, lang);
+            case "brain":
+                return brain(seg, post, p, lang);
             case "food":
                 return food(seg, post, delete, p, lang);
             case "push":
@@ -492,6 +500,55 @@ public class WebServer {
     }
 
     /** /rehab/exercises, /rehab/sessions, POST /rehab/start, /rehab/frame, /rehab/finish */
+    /**
+     * /api/brain... - brain games. GET /brain (games, levels, stars, streak), POST /brain/start {game, level?},
+     * POST /brain/answer {choice}. Java makes every question, checks every answer and saves the score.
+     */
+    private String brain(String[] seg, boolean post, Params p, int lang) throws CareEaseException {
+        String action = seg.length > 1 ? seg[1] : "";
+        if (!post && action.isEmpty()) {
+            BrainLog log = system.getBrainLog();
+            java.time.LocalDate today = java.time.LocalDate.now();
+            JsonBuilder j = new JsonBuilder().beginObject().field("gamesToday", log.countOn(today))
+                    .field("streak", log.streak(today)).key("games").beginArray();
+            for (int i = 0; i < BrainGames.size(); i++) {
+                BrainGame g = BrainGames.get(i);
+                BrainScore last = log.lastOf(g.key());
+                j.beginObject().field("key", g.key()).field("name", g.name(lang)).field("skill", g.skill(lang))
+                        .field("level", log.suggestedLevel(g.key())).field("best", log.bestStars(g.key()))
+                        .field("lastStars", last == null ? 0 : last.stars()).endObject();
+            }
+            return j.endArray().endObject().toString();
+        }
+        if (post && action.equals("start")) {
+            BrainSession b = system.startBrain(p.require("game"), p.getInt("level", 0), new Dice(System.nanoTime()));
+            JsonBuilder j = new JsonBuilder();
+            b.toJson(j, lang);
+            return j.toString();
+        }
+        if (post && action.equals("answer")) {
+            BrainSession b = system.getActiveBrain();
+            if (b == null) {
+                throw new NotFoundException("No brain game is running.");
+            }
+            int right = b.currentRound().getAnswer();
+            int choice = p.getInt("choice", -1);
+            BrainScore score = system.answerBrain(choice);
+            JsonBuilder j = new JsonBuilder().beginObject().field("correct", choice == right).field("answer", right)
+                    .field("finished", score != null);
+            if (score == null) {
+                j.key("next");
+                b.toJson(j, lang);
+            } else {
+                j.key("score");
+                score.toJson(j);
+                j.field("nextLevel", system.getBrainLog().suggestedLevel(score.getGameKey()));
+            }
+            return j.endObject().toString();
+        }
+        throw new NotFoundException("Unknown brain game request");
+    }
+
     private String rehab(String[] seg, boolean post, Params p, int lang) throws CareEaseException {
         String action = seg.length > 1 ? seg[1] : "";
         if (action.equals("exercises")) {
@@ -641,6 +698,36 @@ public class WebServer {
                     }
                 }
                 j.endArray();
+            }
+            return j.endArray().endObject().toString();
+        }
+        if (action.equals("meal") && post && seg.length == 3 && seg[2].equals("photo")) {
+            // the AI only names the foods it sees; the person confirms them before Java checks the meal
+            careease.food.MealCheck seen = system.identifyMeal(p.require("image"));
+            JsonBuilder j = new JsonBuilder().beginObject().field("ai", true).key("foods").beginArray();
+            for (int i = 0; i < seen.size(); i++) {
+                j.value(seen.food(i).key());
+            }
+            return j.endArray().endObject().toString();
+        }
+        if (action.equals("meal") && post) {
+            careease.food.MealCheck m = system.checkMeal(p.require("foods"));
+            JsonBuilder j = new JsonBuilder();
+            m.toJson(j, lang);
+            return j.toString();
+        }
+        if (action.equals("meals")) {
+            if (delete && seg.length == 3) {
+                system.deleteMealCheck(parseId(seg[2]));
+            }
+            JsonBuilder j = new JsonBuilder().beginObject().key("catalog").beginArray();
+            for (int i = 0; i < careease.food.MealFoods.size(); i++) {
+                careease.food.MealFoods.get(i).toJson(j, lang);
+            }
+            j.endArray().key("history").beginArray();
+            careease.store.MealCheckLog log = system.getMealChecks();
+            for (int i = 0; i < Math.min(log.size(), 14); i++) {
+                log.newest(i).toJson(j);
             }
             return j.endArray().endObject().toString();
         }
