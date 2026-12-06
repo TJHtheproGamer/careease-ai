@@ -17,7 +17,7 @@ import { photoSlug } from '../lib/photos'
 import { CookAlong } from '../components/CookAlong'
 import { RecipeHealth } from '../components/RecipeHealth'
 import { MealCheck } from '../components/MealCheck'
-import { SLOT_EMOJI, ingredientEmoji, minutesIn, stepEmoji } from '../lib/foodEmoji'
+import { SLOT_EMOJI } from '../lib/foodEmoji'
 
 type Tab = 'check' | 'recipes'
 
@@ -314,7 +314,7 @@ function RecipeSheet({ recipe: r, kitchen, lang, people, setPeople, onClose, onC
                     on ? 'border-ok/50 bg-ok-soft' : g.allergen ? 'border-danger/50 bg-danger-soft' : 'border-line bg-surface-2/60')}>
                   {on && <span className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-ok text-white"><Check className="size-4" strokeWidth={3} aria-hidden /></span>}
                   {g.allergen && !on && <span className="absolute left-1.5 top-1.5 text-lg" aria-hidden>⚠️</span>}
-                  <span className={clsx('text-4xl leading-none', on && 'opacity-50')} aria-hidden>{ingredientEmoji(g.key)}</span>
+                  <span className={clsx('text-4xl leading-none', on && 'opacity-50')} aria-hidden>{g.picture}</span>
                   <span className={clsx('text-base font-bold leading-tight [overflow-wrap:anywhere]', on && 'text-muted line-through')}>{g.name}</span>
                   <span className="text-base font-extrabold tabular-nums" style={{ color: HUE[r.slot] }}>{g.amount} {g.unit}</span>
                 </button>
@@ -335,11 +335,11 @@ function RecipeSheet({ recipe: r, kitchen, lang, people, setPeople, onClose, onC
         </div>
         <ol className="space-y-2">
           {r.steps.map((s, i) => {
-            const mins = minutesIn(s)
+            const mins = r.stepMinutes[i] || null
             return (
               <li key={i} className="flex items-start gap-3 rounded-2xl bg-surface-2/60 p-3">
                 <span className="relative shrink-0">
-                  <span className="grid size-14 place-items-center rounded-2xl bg-surface text-3xl shadow-sm" aria-hidden>{stepEmoji(s)}</span>
+                  <span className="grid size-14 place-items-center rounded-2xl bg-surface text-3xl shadow-sm" aria-hidden>{r.stepPictures[i]}</span>
                   <span className="absolute -left-1.5 -top-1.5 grid size-7 place-items-center rounded-full text-sm font-extrabold text-white" style={{ background: HUE[r.slot] }}>{i + 1}</span>
                 </span>
                 <span className="min-w-0 flex-1">

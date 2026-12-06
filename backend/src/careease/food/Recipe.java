@@ -134,7 +134,8 @@ public class Recipe {
         }
         j.endArray().key("ingredients").beginArray();
         for (int i = 0; i < ingredients.length; i++) {
-            j.beginObject().field("key", ingredients[i].getKey()).field("name", ingredients[i].name(lang))
+            j.beginObject().field("key", ingredients[i].getKey()).field("picture", FoodPictures.of(ingredients[i].getKey()))
+                    .field("name", ingredients[i].name(lang))
                     .field("amount", Unit.amount(amounts[i] * scale, units[i])).field("unit", Unit.label(units[i], lang))
                     .field("allergen", !ingredients[i].getAllergen().isEmpty() && Pantry.allergicTo(allergyNotes, ingredients[i].getAllergen()))
                     .endObject();
@@ -142,6 +143,15 @@ public class Recipe {
         j.endArray().key("steps").beginArray();
         for (int i = 0; i < steps[lang].length; i++) {
             j.value(steps[lang][i]);
+        }
+        // a picture and the timer minutes for each step, read in Java so the page only shows them
+        j.endArray().key("stepPictures").beginArray();
+        for (int i = 0; i < steps[lang].length; i++) {
+            j.value(StepReader.picture(steps[lang][i]));
+        }
+        j.endArray().key("stepMinutes").beginArray();
+        for (int i = 0; i < steps[lang].length; i++) {
+            j.value(StepReader.minutes(steps[lang][i]));
         }
         Nutrition per = Nutrition.perServing(this);
         j.endArray().key("nutrition");

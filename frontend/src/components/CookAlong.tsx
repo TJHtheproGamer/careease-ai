@@ -6,7 +6,6 @@ import type { Lang, Recipe } from '../lib/api'
 import { speak, speechSupported, stopSpeaking } from '../lib/speech'
 import { Orb } from './Orb'
 import { Photo } from './Photo'
-import { ingredientEmoji, minutesIn, stepEmoji } from '../lib/foodEmoji'
 
 const CT: Record<Lang, {
   getReady: string; stepOf: (a: number, b: number) => string; next: string; back: string; done: string; cooked: string
@@ -146,7 +145,7 @@ export function CookAlong({ recipe: r, lang, hue, onClose, onCooked }: {
   }, [onClose, total])
 
   const toggleVoice = () => { const v = !voice; setVoice(v); localStorage.setItem(VOICE_KEY, v ? 'on' : 'off') }
-  const minutes = step >= 1 && step <= total ? minutesIn(r.steps[step - 1]) : null
+  const minutes = step >= 1 && step <= total ? (r.stepMinutes[step - 1] || null) : null
 
   return (
     <motion.div role="dialog" aria-modal="true" aria-label={r.name} className="fixed inset-0 z-[60] flex flex-col bg-surface"
@@ -197,7 +196,7 @@ export function CookAlong({ recipe: r, lang, hue, onClose, onCooked }: {
                           <span className={clsx('grid size-9 shrink-0 place-items-center rounded-full border-2', on ? 'border-ok bg-ok text-white' : 'border-muted/50')}>
                             {on && <Check className="size-6" aria-hidden />}
                           </span>
-                          <span className={clsx('text-3xl leading-none', on && 'opacity-50')} aria-hidden>{ingredientEmoji(g.key)}</span>
+                          <span className={clsx('text-3xl leading-none', on && 'opacity-50')} aria-hidden>{g.picture}</span>
                           <span className={clsx('flex-1 font-semibold', on && 'text-muted line-through')}>{g.name}</span>
                           <b className="shrink-0 tabular-nums">{g.amount} {g.unit}</b>
                         </button>
@@ -209,7 +208,7 @@ export function CookAlong({ recipe: r, lang, hue, onClose, onCooked }: {
             ) : step <= total ? (
               <>
                 <div className="flex items-center gap-4">
-                  <span className="grid size-20 shrink-0 place-items-center rounded-3xl text-5xl shadow-card sm:size-24 sm:text-6xl" style={{ background: hue + '22' }} aria-hidden>{stepEmoji(r.steps[step - 1])}</span>
+                  <span className="grid size-20 shrink-0 place-items-center rounded-3xl text-5xl shadow-card sm:size-24 sm:text-6xl" style={{ background: hue + '22' }} aria-hidden>{r.stepPictures[step - 1]}</span>
                   <p className="text-lg font-extrabold uppercase tracking-wide" style={{ color: hue }}>{x.stepOf(step, total)}</p>
                 </div>
                 <p className="mt-3 text-[1.75rem] font-semibold leading-snug sm:text-4xl sm:leading-tight">{r.steps[step - 1]}</p>

@@ -417,10 +417,12 @@ export interface Exercise {
 export type MealSlotKey = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK'
 export interface FoodTag { key: string; label: string; why: string; suits: boolean }
 export interface MealSlotInfo { key: MealSlotKey; name: string; time: string; tip: string }
-export interface RecipeIngredient { key: string; name: string; amount: string; unit: string; allergen: boolean }
+export interface RecipeIngredient { key: string; picture: string; name: string; amount: string; unit: string; allergen: boolean }
 export interface Recipe {
   key: string; emoji: string; slot: MealSlotKey; minutes: number; serves: number; name: string
   tags: string[]; goodFor: string[]; allergyWarnings: string[]; ingredients: RecipeIngredient[]; steps: string[]
+  /** per step, read in Java: a picture of the action and the timer minutes (0 = no timer) */
+  stepPictures: string[]; stepMinutes: number[]
   /** per serving, worked out in Java from food tables */
   nutrition: {
     kcal: number; protein: number; fat: number; carbs: number; carbPortions: number; fibre: number

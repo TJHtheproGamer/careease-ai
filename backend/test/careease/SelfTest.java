@@ -585,11 +585,25 @@ public class SelfTest {
         return ls + ";" + rs + ";" + le + ";" + re + ";" + lh + ";" + rh + ";" + lk + ";" + rk + ";" + la + ";" + ra;
     }
 
+    /** Bytes from index "from" up to (not including) "to", copied into a new plain array. */
+    private static byte[] bytes(byte[] src, int from, int to) {
+        byte[] out = new byte[to - from];
+        for (int i = from; i < to; i++) {
+            out[i - from] = src[i];
+        }
+        return out;
+    }
+
+    /** The first n bytes of src. */
+    private static byte[] firstBytes(byte[] src, int n) {
+        return bytes(src, 0, n);
+    }
+
     /** The browser's side of RFC 8291, written out separately, to check that a phone can read what Java encrypts. */
     private static byte[] browserDecrypt(byte[] body, java.security.interfaces.ECPrivateKey uaPrivate, byte[] uaPublic, byte[] auth)
             throws Exception {
-        byte[] salt = java.util.Arrays.copyOfRange(body, 0, 16);
-        byte[] asPublic = java.util.Arrays.copyOfRange(body, 21, 86);
+        byte[] salt = bytes(body, 0, 16);
+        byte[] asPublic = bytes(body, 21, 86);
         javax.crypto.KeyAgreement ka = javax.crypto.KeyAgreement.getInstance("ECDH");
         ka.init(uaPrivate);
         ka.doPhase(careease.push.WebPushCrypto.publicFromRaw(asPublic), true);
@@ -604,12 +618,12 @@ public class SelfTest {
         mac.init(new javax.crypto.spec.SecretKeySpec(salt, "HmacSHA256"));
         byte[] prk = mac.doFinal(ikm);
         mac.init(new javax.crypto.spec.SecretKeySpec(prk, "HmacSHA256"));
-        byte[] cek = java.util.Arrays.copyOf(mac.doFinal("Content-Encoding: aes128gcm\0\1".getBytes(StandardCharsets.US_ASCII)), 16);
-        byte[] nonce = java.util.Arrays.copyOf(mac.doFinal("Content-Encoding: nonce\0\1".getBytes(StandardCharsets.US_ASCII)), 12);
+        byte[] cek = firstBytes(mac.doFinal("Content-Encoding: aes128gcm\0\1".getBytes(StandardCharsets.US_ASCII)), 16);
+        byte[] nonce = firstBytes(mac.doFinal("Content-Encoding: nonce\0\1".getBytes(StandardCharsets.US_ASCII)), 12);
         javax.crypto.Cipher gcm = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
         gcm.init(javax.crypto.Cipher.DECRYPT_MODE, new javax.crypto.spec.SecretKeySpec(cek, "AES"), new javax.crypto.spec.GCMParameterSpec(128, nonce));
-        byte[] plain = gcm.doFinal(java.util.Arrays.copyOfRange(body, 86, body.length));
-        return java.util.Arrays.copyOf(plain, plain.length - 1); // drop the 0x02 end-of-record mark
+        byte[] plain = gcm.doFinal(bytes(body, 86, body.length));
+        return firstBytes(plain, plain.length - 1); // drop the 0x02 end-of-record mark
     }
 
     private static void pushTests() throws Exception {
@@ -1418,6 +1432,16 @@ public class SelfTest {
             }
         }
         check("meal: every food has a name in all 4 languages", named);
+        check("recipe steps: the first action word picks the picture, in any language",
+                careease.food.StepReader.picture("Wash the rice and boil it").equals("💧")
+                        && careease.food.StepReader.picture("Kukus 8 hingga 10 minit").equals("♨️")
+                        && careease.food.StepReader.picture("Enjoy").equals("🍽️"));
+        check("recipe steps: timer minutes are read from the step (0 when there is none)",
+                careease.food.StepReader.minutes("Simmer for 30 minutes") == 30
+                        && careease.food.StepReader.minutes("Kukus 8 hingga 10 minit") == 10
+                        && careease.food.StepReader.minutes("Top with spring onion") == 0);
+        check("recipe pictures: every ingredient key has a picture",
+                careease.food.FoodPictures.matched() && careease.food.FoodPictures.of("FISH").equals("🐟"));
         careease.food.MealCheck heavy = careease.food.MealCheck.parse("FRIED_NOODLES,FRIED_CHICKEN,SOFT_DRINK");
         careease.food.MealMeasure salt = careease.food.MealMeasures.byKey("SALT");
         careease.food.MealMeasure sugar = careease.food.MealMeasures.byKey("SUGAR");
