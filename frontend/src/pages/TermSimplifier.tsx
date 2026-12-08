@@ -135,16 +135,19 @@ export default function TermSimplifier() {
           <div className="w-full min-w-0 flex-1">
             <h1 className="text-center text-3xl font-extrabold tracking-tight sm:text-left sm:text-4xl">{x.title}</h1>
             <p className="mt-1 text-center text-white/85 sm:text-left sm:text-lg">{x.tagline}</p>
-            <form className="mt-4 flex gap-2 rounded-2xl bg-white p-1.5 shadow-lift" onSubmit={(e) => { e.preventDefault(); explain() }}>
-              <Search className="ml-2 size-5 shrink-0 self-center text-muted" aria-hidden />
-              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label={x.title} placeholder={listening ? x.listening : x.placeholder}
-                className="min-h-11 min-w-0 flex-1 bg-transparent px-1 text-base text-[#14213d] outline-none placeholder:text-slate-400" />
+            <form className="mt-4 flex flex-wrap gap-2 rounded-2xl bg-white p-1.5 shadow-lift sm:flex-nowrap" onSubmit={(e) => { e.preventDefault(); explain() }}>
+              {/* on a phone the box gets its own full row, with the microphone and Explain below it */}
+              <div className="flex min-w-0 basis-full items-center sm:flex-1 sm:basis-auto">
+                <Search className="ml-2 size-5 shrink-0 text-muted" aria-hidden />
+                <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} aria-label={x.title} placeholder={listening ? x.listening : x.placeholder}
+                  className="min-h-11 min-w-0 flex-1 bg-transparent px-1 text-base text-[#14213d] outline-none placeholder:text-slate-400" />
+              </div>
               <button type="button" onClick={toggleVoice} aria-label={listening ? x.listening : x.speak} title={listening ? x.listening : x.speak}
                 className={clsx('relative grid size-11 shrink-0 place-items-center rounded-xl text-white transition-colors', listening ? 'bg-danger' : 'bg-accent')}>
                 {listening && <span className="absolute inset-0 animate-ping rounded-xl bg-danger/40" aria-hidden />}
                 {listening ? <Square className="relative size-5" aria-hidden /> : <Mic className="relative size-5" aria-hidden />}
               </button>
-              <Button type="submit" loading={loading} disabled={!text.trim()}>{t('mtExplain')}</Button>
+              <Button type="submit" loading={loading} disabled={!text.trim()} className="flex-1 sm:flex-none">{t('mtExplain')}</Button>
             </form>
           </div>
         </div>
@@ -200,7 +203,7 @@ export default function TermSimplifier() {
       {/* picture cards: tap one to learn it */}
       <section aria-labelledby="pick-title">
         <h2 id="pick-title" className="mb-3 text-lg font-extrabold">{result ? x.again : x.pick}</h2>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7">
+        <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7">
           {glossary.map((g, i) => {
             const art = artFor(g.term)
             return (
@@ -211,7 +214,7 @@ export default function TermSimplifier() {
                 className="flex flex-col items-center gap-1.5 overflow-hidden rounded-xl border border-line/80 bg-surface pb-2 text-center shadow-card">
                 <Photo kind="terms" id={g.term} alt="" className="aspect-[3/2] w-full"
                   fallback={<span className="pt-2"><Orb icon={art.icon} hue={art.hue} size="sm" /></span>} />
-                <span className="px-1.5 text-sm font-bold leading-tight">{g.term}</span>
+                <span className="max-w-full px-1.5 text-sm font-bold leading-tight [overflow-wrap:anywhere]">{g.term}</span>
               </motion.button>
             )
           })}

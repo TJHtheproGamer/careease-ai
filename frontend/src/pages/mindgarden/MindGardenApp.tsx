@@ -100,7 +100,7 @@ export default function MindGardenApp() {
 
   return (
     <GardenContext.Provider value={value}>
-      <div className="mg-root relative -mx-4 -my-6 min-h-[calc(100dvh-4rem)] px-3 pb-28 pt-3 md:-mx-8 md:-my-8 md:px-6 md:pt-6 lg:pb-24">
+      <div className="mg-root relative -mx-3 -my-4 sm:-mx-4 sm:-my-6 min-h-[calc(100dvh-4rem)] px-3 pb-48 pt-3 md:-mx-8 md:-my-8 md:px-6 md:pt-6 lg:pb-24">
         <motion.div key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
         <Routes>
           <Route index element={<GardenHome />} />
@@ -141,17 +141,17 @@ export default function MindGardenApp() {
         )}
 
         {/* bottom navigation */}
-        <nav aria-label="MindGarden" className="fixed inset-x-0 bottom-20 z-30 flex justify-center px-3 lg:bottom-5 lg:left-64">
+        <nav aria-label="MindGarden" className="fixed inset-x-0 bottom-24 z-30 flex justify-center px-3 lg:bottom-5 lg:left-64">
           <div className="mg-nav grid w-full max-w-xl grid-cols-4">
             {tabs.map(({ to, end, label, icon: Icon }) => (
               <NavLink key={label} to={to} end={end}
-                className={({ isActive }) => clsx('relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-xs font-bold transition-colors sm:text-sm',
+                className={({ isActive }) => clsx('relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-xs font-bold transition-colors sm:text-sm',
                   isActive ? 'text-[#3d6b4a]' : 'text-[#7a7290] hover:text-[#3d6b4a]')}>
                 {({ isActive }) => (
                   <>
                     {isActive && <motion.span layoutId="mg-tab" className="absolute inset-1 rounded-2xl bg-[#e3f4e1]" transition={{ type: 'spring', stiffness: 300, damping: 28 }} />}
                     <Icon className="relative size-6" aria-hidden />
-                    <span className="relative max-w-full truncate">{label}</span>
+                    <span className="relative line-clamp-2 max-w-full break-words text-center leading-tight">{label}</span>
                   </>
                 )}
               </NavLink>

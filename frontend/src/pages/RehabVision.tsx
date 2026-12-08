@@ -272,10 +272,10 @@ export default function RehabVision() {
       <Card className="p-3 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-extrabold">{t('rvChoose')}</h2>
-          <div className="flex gap-1 rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label={t('rvChoose')}>
+          <div className="grid w-full grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1 sm:flex sm:w-auto" role="radiogroup" aria-label={t('rvChoose')}>
             {(['ALL', 'SEATED', 'STANDING'] as const).map((f) => (
               <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}
-                className={clsx('flex min-h-12 items-center gap-1.5 rounded-lg px-3 text-base font-bold', filter === f ? 'bg-surface text-brand shadow-sm' : 'text-muted')}>
+                className={clsx('flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-base font-bold leading-tight sm:px-3', filter === f ? 'bg-surface text-brand shadow-sm' : 'text-muted')}>
                 {f === 'SEATED' && <Armchair className="size-5" aria-hidden />}
                 {f === 'STANDING' && <User className="size-5" aria-hidden />}
                 {f === 'ALL' ? x.all : f === 'SEATED' ? x.sitting : x.standing}

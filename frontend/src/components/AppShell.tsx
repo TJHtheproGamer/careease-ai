@@ -13,6 +13,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { HelpButton } from './HelpButton'
 import { VoiceFab } from './VoiceFab'
 import type { StringKey } from '../i18n/strings'
+import type { Lang } from '../lib/api'
 
 const NAV: { to: string; key: StringKey; icon: typeof House }[] = [
   { to: '/dashboard', key: 'navHome', icon: House },
@@ -21,6 +22,14 @@ const NAV: { to: string; key: StringKey; icon: typeof House }[] = [
   { to: '/mind-motion', key: 'navMindMotion', icon: Sprout },
   { to: '/profile', key: 'navProfile', icon: UserRound },
 ]
+
+/** Short names for the phone's bottom menu, so each one fits its button in big Elderly Mode text. */
+const NAV_SHORT: Record<Lang, string[]> = {
+  en: ['Home', 'Visits', 'Words', 'Mind & Motion', 'Me'],
+  ms: ['Utama', 'Temujanji', 'Istilah', 'Minda & Gerak', 'Saya'],
+  zh: ['主页', '预约', '术语', '身心', '我的'],
+  ta: ['முகப்பு', 'வருகை', 'சொல்', 'மனம்', 'நான்'],
+}
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
@@ -212,17 +221,18 @@ export function AppShell() {
       {/* Mobile bottom navigation */}
       <nav aria-label="Main" className="print:hidden fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5 rounded-3xl border border-line bg-surface/95 p-1 shadow-lift backdrop-blur">
-          {NAV.map(({ to, key, icon: Icon }) => (
+          {NAV.map(({ to, key, icon: Icon }, i) => (
             <NavLink
               key={to}
               to={to}
+              aria-label={t(key)}
               className={({ isActive }) => clsx(
-                'flex flex-col items-center gap-0.5 rounded-2xl py-2 text-[0.7rem] font-bold transition-colors',
+                'flex min-w-0 flex-col items-center justify-start gap-0.5 rounded-2xl py-2 text-[0.7rem] font-bold transition-colors',
                 isActive ? 'bg-brand-soft text-brand' : 'text-muted',
               )}
             >
-              <Icon className="size-6" aria-hidden />
-              <span className="max-w-full truncate px-1">{t(key)}</span>
+              <Icon className="size-6 shrink-0" aria-hidden />
+              <span className="line-clamp-2 max-w-full break-words px-0.5 text-center leading-tight">{NAV_SHORT[prefs.language][i]}</span>
             </NavLink>
           ))}
         </div>

@@ -33,7 +33,7 @@ public class GeminiProvider extends AiProvider {
     protected String textRequest(String instructions, String question) {
         return "{\"systemInstruction\":{\"parts\":[{\"text\":" + JsonText.quote(instructions) + "}]},"
                 + "\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":" + JsonText.quote(question) + "}]}],"
-                + "\"generationConfig\":{\"temperature\":0.1}}";
+                + "\"generationConfig\":{\"temperature\":0.1" + noThinking() + "}}";
     }
 
     @Override
@@ -41,7 +41,15 @@ public class GeminiProvider extends AiProvider {
         return "{\"contents\":[{\"role\":\"user\",\"parts\":["
                 + "{\"text\":" + JsonText.quote(instructions) + "},"
                 + "{\"inline_data\":{\"mime_type\":" + JsonText.quote(mimeType) + ",\"data\":\"" + base64 + "\"}}]}],"
-                + "\"generationConfig\":{\"temperature\":0}}";
+                + "\"generationConfig\":{\"temperature\":0" + noThinking() + "}}";
+    }
+
+    /**
+     * Flash models "think" before answering unless told not to, which adds seconds to every reply.
+     * The answers here are short and rule-led, so thinking is switched off (only 2.5 Flash models accept this setting).
+     */
+    private String noThinking() {
+        return model.contains("2.5-flash") ? ",\"thinkingConfig\":{\"thinkingBudget\":0}" : "";
     }
 
     @Override

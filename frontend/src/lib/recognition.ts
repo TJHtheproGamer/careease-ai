@@ -31,7 +31,8 @@ export const recognitionSupported = !!Ctor
 
 /** How patient the microphone is: older voices pause, speak slowly, or take a moment to start. */
 const START_WAIT_MS = 10000 // nothing said yet: keep waiting this long
-const PAUSE_MS = 3500 // after some words: a pause this long means "I have finished"
+const PAUSE_MS = 2200 // words still being heard: a pause this long means "I have finished"
+const DONE_MS = 900 // the browser has closed the sentence: answer quickly unless more words come
 const MAX_MS = 45000 // never listen longer than this
 
 /**
@@ -76,7 +77,8 @@ export function listen(lang: Lang, onText: (t: string) => void, onDone: (t: stri
         else interim += r[0].transcript
       }
       onText((finalText + ' ' + interim).trim())
-      wait(PAUSE_MS)
+      // a finished sentence with nothing still being heard: reply fast; otherwise give slow speech room
+      wait(interim.trim() ? PAUSE_MS : DONE_MS)
     }
     rec.onerror = (e) => {
       if (e.error === 'no-speech' || e.error === 'aborted') return // handled by onend / the timers

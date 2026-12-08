@@ -205,7 +205,9 @@ export function VoiceFab() {
         aria-label={x.button}
         aria-expanded={open}
         whileTap={{ scale: 0.94 }}
-        className={clsx('fixed bottom-24 right-4 z-40 flex min-h-16 items-center gap-2 rounded-full pl-4 pr-5 font-extrabold shadow-lift ring-4 ring-surface transition-colors sm:right-6 lg:bottom-8',
+        className={clsx('fixed right-4 z-40 flex min-h-16 items-center gap-2 rounded-full pl-4 pr-5 font-extrabold shadow-lift ring-4 ring-surface transition-colors sm:right-6 lg:bottom-8',
+          // Mind Garden has its own tab bar above the bottom menu: sit above it so no tab is covered
+          pathname.startsWith('/mind-motion/garden') ? 'bottom-44' : 'bottom-24',
           open ? 'border border-line bg-surface-2 text-ink' : 'bg-hero text-white')}
       >
         <span className={clsx('grid size-10 place-items-center rounded-full', open ? 'bg-surface' : 'bg-white/20')}>

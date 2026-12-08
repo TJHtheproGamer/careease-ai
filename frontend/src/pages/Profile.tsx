@@ -115,13 +115,13 @@ export default function Profile() {
               {nameError && <p className="text-sm font-semibold text-danger">{nameError}</p>}
             </form>
           ) : (
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
               <span className="bg-hero grid size-14 shrink-0 place-items-center rounded-full text-2xl font-extrabold uppercase text-white">
                 {(name.trim() || status?.username || '?').charAt(0)}
               </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xl font-extrabold">{name || '—'}</p>
-                {status?.username && <p className="truncate text-sm text-muted">@{status.username}</p>}
+              <div className="min-w-[9rem] flex-1">
+                <p className="text-xl font-extrabold [overflow-wrap:anywhere]">{name || '—'}</p>
+                {status?.username && <p className="text-sm text-muted [overflow-wrap:anywhere]">@{status.username}</p>}
                 {saved && <p className="text-sm font-semibold text-ok">{u.saved}</p>}
               </div>
               <button type="button" onClick={() => setEditing(true)}
