@@ -1,4 +1,4 @@
-# CareEase AI — Healthcare accessible to everyone
+# CareEase AI — Healthcare Accessible to Everyone
 
 An AI healthcare companion for elderly people, people with disabilities and anyone facing a language barrier.
 Hackathon prototype. Fictional demo data only. CareEase supports, but never replaces, a doctor, pharmacist or physiotherapist.
